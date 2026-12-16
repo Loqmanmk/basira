@@ -12,6 +12,7 @@ dependencies = [
     "pyyaml>=6.0.5",
     "torch>=2.15.0",
     "torchvision>=0.29.2",
+    "transformers>=5.27.1",
     "ultralytics>=8.4.242",
 ]
 

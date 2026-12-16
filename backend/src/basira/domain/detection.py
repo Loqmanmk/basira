@@ -46,6 +46,12 @@ class Detection:
 
 
 @dataclass(frozen=True, slots=True)
+class MeasuredDetection:
+    detection: Detection
+    distance_m: float | None
+
+
+@dataclass(frozen=True, slots=True)
 class TrackedObject:
     """One object that keeps its `track_id` between frames.
 

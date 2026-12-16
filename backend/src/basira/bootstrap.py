@@ -3,8 +3,11 @@
 from pathlib import Path
 
 from basira.application.announcer import Announcer
+from basira.application.distance import BoxRegion, DistanceMeter
 from basira.application.errors import UserError
-from basira.application.ports import Clock, ObjectDetector
+from basira.application.measure_clip import ClipMeasurer
+from basira.application.ports import Clock, DepthEstimator, ObjectDetector
+from basira.domain.calibration import DistanceCorrection
 from basira.domain.detection import VEHICLES, ObjectClass
 from basira.domain.geometry import Zone, ZoneLimits
 from basira.domain.risk.engine import RiskEngine
@@ -17,11 +20,15 @@ from basira.domain.risk.rules import (
 )
 from basira.infrastructure.model_files import check_model_file
 from basira.infrastructure.settings import (
+    DepthSettings,
     DetectorSettings,
+    DistanceSettings,
     ModelCatalog,
     RiskSettings,
     ThresholdSettings,
+    ZoneSettings,
 )
+from basira.infrastructure.vision.depth import DepthAnythingEstimator, load_depth_anything
 from basira.infrastructure.vision.yolo import YoloDetector, load_yolo
 
 
@@ -29,7 +36,7 @@ def build_announcer(settings: RiskSettings, clock: Clock) -> Announcer:
     """Build a new announcer. It remembers what it saw, so never share it between sessions."""
     engine = RiskEngine(
         rules=_build_rules(settings),
-        zone_limits=ZoneLimits(left=settings.zones.left, right=settings.zones.right),
+        zone_limits=_zone_limits(settings.zones),
         min_sightings=settings.confirmation.min_sightings,
         min_sightings_urgent=settings.confirmation.min_sightings_urgent,
         sighting_gap_max_ms=settings.confirmation.sighting_gap_max_ms,
@@ -52,6 +59,58 @@ def build_detector(
         image_size_px=settings.image_size_px,
         min_confidence=settings.min_confidence,
     )
+
+
+def build_depth_estimator(
+    settings: DepthSettings, catalog: ModelCatalog, models_dir: Path
+) -> DepthEstimator:
+    model = catalog.depth_models.get(settings.model)
+    if model is None:
+        raise UserError(f"unknown model {settings.model!r}. Known: {sorted(catalog.depth_models)}")
+    folder = models_dir / model.folder
+    for file in model.files:
+        check_model_file(file, folder)
+    network, processor = load_depth_anything(folder)
+    return DepthAnythingEstimator(
+        network,
+        processor,
+        device=settings.device,
+        half_precision=settings.half_precision,
+        image_size_px=settings.image_size_px,
+    )
+
+
+def build_distance_meter(
+    settings: DistanceSettings, estimator: DepthEstimator, correction: DistanceCorrection | None
+) -> DistanceMeter:
+    region = settings.region
+    return DistanceMeter(
+        estimator,
+        region=BoxRegion(
+            left=region.left, right=region.right, top=region.top, bottom=region.bottom
+        ),
+        correction=correction,
+    )
+
+
+def build_clip_measurer(
+    settings: DistanceSettings,
+    zones: ZoneSettings,
+    detector: ObjectDetector,
+    estimator: DepthEstimator,
+) -> ClipMeasurer:
+    return ClipMeasurer(
+        detector=detector,
+        # Raw distances: the correction is what we want to find, or to compare with.
+        meter=build_distance_meter(settings, estimator, correction=None),
+        zone_limits=_zone_limits(zones),
+        every_nth_image=settings.calibration.every_nth_image,
+        min_measures=settings.calibration.min_measures_per_clip,
+    )
+
+
+def _zone_limits(settings: ZoneSettings) -> ZoneLimits:
+    return ZoneLimits(left=settings.left, right=settings.right)
 
 
 def _build_rules(settings: RiskSettings) -> list[RiskRule]:

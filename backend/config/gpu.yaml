@@ -6,6 +6,13 @@ detector:
   image_size_px: 640
   min_confidence: 0.4
 
+depth:
+  model: depth_anything_v2_small
+  device: cuda
+  half_precision: true
+  # Shorter side of the image. Less is faster but less precise.
+  image_size_px: 518
+
 video:
   # 4K. Larger images are refused.
   max_frame_pixels: 8294400

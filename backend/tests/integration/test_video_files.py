@@ -2,13 +2,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from builders import detected, write_video
+from builders import measured, write_video
 
 from basira.application.errors import UserError
 from basira.application.ports import Image
 from basira.domain.detection import ObjectClass
 from basira.infrastructure.video.reader import VideoReader
-from basira.infrastructure.video.writer import AnnotatedVideoWriter
+from basira.infrastructure.video.writer import AnnotatedVideoWriter, label_of
 
 MAX_PIXELS = 640 * 480
 
@@ -68,7 +68,7 @@ class TestWriter:
         path = tmp_path / "résultat.mp4"
         with AnnotatedVideoWriter(path, frames_per_second=10.0) as writer:
             for _ in range(4):
-                writer.write(gray(), [detected(ObjectClass.CAR)])
+                writer.write(gray(), [measured(ObjectClass.CAR)])
 
         frames = read_all(path)
 
@@ -78,7 +78,7 @@ class TestWriter:
     def test_does_not_draw_on_the_original_image(self, tmp_path: Path) -> None:
         image = gray()
         with AnnotatedVideoWriter(tmp_path / "out.mp4", frames_per_second=10.0) as writer:
-            writer.write(image, [detected(ObjectClass.CAR)])
+            writer.write(image, [measured(ObjectClass.CAR)])
 
         assert np.array_equal(image, gray())
 
@@ -114,3 +114,19 @@ class TestWriter:
 
             with pytest.raises(UserError, match="size"):
                 writer.write(gray(height=120), [])
+
+    @pytest.mark.parametrize(
+        ("distance_m", "text"), [(4.25, "car 87% 4.2 m"), (None, "car 87%"), (0.0, "car 87% 0.0 m")]
+    )
+    def test_the_label_shows_the_distance_only_if_it_is_known(
+        self, distance_m: float | None, text: str
+    ) -> None:
+        assert label_of(measured(ObjectClass.CAR, distance_m)) == text
+
+    def test_a_note_stays_visible_on_every_image(self, tmp_path: Path) -> None:
+        path = tmp_path / "out.mp4"
+        with AnnotatedVideoWriter(path, frames_per_second=10.0, note="UNCALIBRATED") as writer:
+            for _ in range(3):
+                writer.write(gray(), [])
+
+        assert all(frame[200:].std() > 5 for frame in read_all(path))

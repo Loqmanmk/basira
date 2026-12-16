@@ -3,15 +3,16 @@ from pathlib import Path
 
 import pytest
 from builders import detected, write_video
-from fakes import FakeDetector
+from fakes import FakeDepthEstimator, FakeDetector
 
 from basira import cli
 from basira.domain.detection import ObjectClass
 
 
 @pytest.fixture(autouse=True)
-def fake_detector(monkeypatch: pytest.MonkeyPatch) -> None:
+def fake_models(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "build_detector", lambda *_: FakeDetector([detected(ObjectClass.CAR)]))
+    monkeypatch.setattr(cli, "build_depth_estimator", lambda *_: FakeDepthEstimator())
 
 
 def test_analyze_creates_the_result_and_nothing_else(

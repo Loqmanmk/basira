@@ -6,5 +6,12 @@ detector:
   image_size_px: 480
   min_confidence: 0.4
 
+depth:
+  model: depth_anything_v2_small
+  device: cpu
+  half_precision: false
+  # Shorter side of the image. Less is faster but less precise.
+  image_size_px: 252
+
 video:
   max_frame_pixels: 8294400

@@ -21,3 +21,21 @@ models:
     size_bytes: 20422725
     sha256: 646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b
     classes: *coco
+
+# Distance in metres from one image. The licence is discussed in docs/decisions/0001-licences.md.
+depth_models:
+  depth_anything_v2_small:
+    folder: depth-anything-v2-metric-outdoor-small
+    files:
+      - file: model.safetensors
+        url: https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf/resolve/fd2c22027eaf20374204f14099b8341e1925ad39/model.safetensors
+        size_bytes: 99173660
+        sha256: ad065c77a7421ca55159a1f0db9433397a607690f2d76bb8a6fc54b1be7a3124
+      - file: config.json
+        url: https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf/resolve/fd2c22027eaf20374204f14099b8341e1925ad39/config.json
+        size_bytes: 1063
+        sha256: 3417ccb9df6fafe7e03c46583db7185d15e8ad4f5bbbdd28295bb06cfb132b48
+      - file: preprocessor_config.json
+        url: https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf/resolve/fd2c22027eaf20374204f14099b8341e1925ad39/preprocessor_config.json
+        size_bytes: 437
+        sha256: 533b16a60445d7cab5086d39b45f92be45624b977972c62d5984d93e98366063

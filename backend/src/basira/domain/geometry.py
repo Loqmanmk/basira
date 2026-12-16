@@ -26,6 +26,10 @@ class BoundingBox:
     def center_x(self) -> float:
         return (self.x_min + self.x_max) / 2
 
+    @property
+    def area(self) -> float:
+        return (self.x_max - self.x_min) * (self.y_max - self.y_min)
+
 
 @dataclass(frozen=True, slots=True)
 class ZoneLimits:

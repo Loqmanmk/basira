@@ -1,0 +1,28 @@
+# Starting values, not measured yet. Tune them on recorded clips in phase 4.
+
+# Part of the box used to measure the distance, as shares of the box. The lower center avoids most
+# of the background, and the bottom edge is left out because it often shows the ground.
+region:
+  left: 0.25
+  right: 0.75
+  top: 0.5
+  bottom: 0.9
+
+smoothing:
+  # Measures used together. Longer is steadier, but slower to notice a change.
+  window_ms: 1000
+  # No closing speed before there is enough to compare.
+  min_measures_for_speed: 4
+  min_span_for_speed_ms: 300
+
+# Clips of one person filmed at distances measured with a tape.
+calibration:
+  # Neighbouring images are almost the same, so some can be skipped.
+  every_nth_image: 5
+  min_measures_per_clip: 5
+
+# The goal in docs/PLAN.md: error under 25% between 1 and 5 m.
+goal:
+  min_distance_m: 1.0
+  max_distance_m: 5.0
+  max_mean_error: 0.25

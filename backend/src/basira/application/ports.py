@@ -6,10 +6,13 @@ from typing import Protocol, TypeAlias
 import numpy as np
 from numpy.typing import NDArray
 
-from basira.domain.detection import Detection
+from basira.domain.detection import Detection, MeasuredDetection
 
 Image: TypeAlias = NDArray[np.uint8]
 """Pixels in rows, columns and blue-green-red channels, the order used by OpenCV."""
+
+DepthMap: TypeAlias = NDArray[np.float32]
+"""Distance in metres at each point. It covers the whole image, but often with fewer points."""
 
 
 class Clock(Protocol):
@@ -25,6 +28,12 @@ class ObjectDetector(Protocol):
 
 
 class AnnotatedImageSink(Protocol):
-    def write(self, image: Image, detections: Sequence[Detection]) -> None:
+    def write(self, image: Image, objects: Sequence[MeasuredDetection]) -> None:
         """Show or save one image with what was found in it, without changing the image."""
+        ...
+
+
+class DepthEstimator(Protocol):
+    def estimate(self, image: Image) -> DepthMap:
+        """Return the raw distances of the model, before the correction for the phone."""
         ...

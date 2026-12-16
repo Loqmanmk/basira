@@ -6,7 +6,7 @@ from pathlib import Path
 
 from basira.application.errors import UserError
 from basira.infrastructure.model_files import download_model
-from basira.infrastructure.settings import load_model_catalog
+from basira.infrastructure.settings import ModelFile, load_model_catalog
 
 BACKEND_DIR = Path(__file__).parents[1] / "backend"
 
@@ -16,10 +16,14 @@ logger = logging.getLogger("download_models")
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     catalog = load_model_catalog(BACKEND_DIR / "config" / "models.yaml")
+    models_dir = BACKEND_DIR / "models"
+    wanted: list[tuple[ModelFile, Path]] = [(file, models_dir) for file in catalog.models.values()]
+    for depth_model in catalog.depth_models.values():
+        wanted += [(file, models_dir / depth_model.folder) for file in depth_model.files]
     try:
-        for name, model in catalog.models.items():
-            path = download_model(model, BACKEND_DIR / "models")
-            logger.info("model ready name=%s path=%s sha256=ok", name, path)
+        for file, folder in wanted:
+            path = download_model(file, folder)
+            logger.info("file ready path=%s sha256=ok", path)
     except (UserError, OSError) as error:
         logger.error("download failed: %s", error)
         return 1

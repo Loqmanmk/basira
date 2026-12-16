@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from basira.application.errors import UserError
-from basira.infrastructure.settings import ModelSettings
+from basira.infrastructure.settings import ModelFile
 
 _CHUNK_BYTES = 1024 * 1024
 _TIMEOUT_S = 30
@@ -17,7 +17,7 @@ _TIMEOUT_S = 30
 _logger = logging.getLogger(__name__)
 
 
-def check_model_file(model: ModelSettings, models_dir: Path) -> Path:
+def check_model_file(model: ModelFile, models_dir: Path) -> Path:
     """Return the path of the model, only if the file is the expected one."""
     path = models_dir / model.file
     if not path.is_file():
@@ -30,13 +30,13 @@ def check_model_file(model: ModelSettings, models_dir: Path) -> Path:
 
 
 def _open_url(url: str) -> BinaryIO:
-    # ModelSettings accepts only https://github.com addresses, and the SHA-256 is checked after.
+    # ModelFile accepts only two trusted https sites, and the SHA-256 is checked after.
     response: BinaryIO = urllib.request.urlopen(url, timeout=_TIMEOUT_S)  # noqa: S310
     return response
 
 
 def download_model(
-    model: ModelSettings, models_dir: Path, *, open_url: Callable[[str], BinaryIO] = _open_url
+    model: ModelFile, models_dir: Path, *, open_url: Callable[[str], BinaryIO] = _open_url
 ) -> Path:
     path = models_dir / model.file
     if path.exists():

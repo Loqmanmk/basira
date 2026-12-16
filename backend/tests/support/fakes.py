@@ -2,8 +2,10 @@
 
 from collections.abc import Sequence
 
-from basira.application.ports import Image
-from basira.domain.detection import Detection
+import numpy as np
+
+from basira.application.ports import DepthMap, Image
+from basira.domain.detection import Detection, MeasuredDetection
 
 
 class FakeClock:
@@ -30,7 +32,17 @@ class FakeSink:
     """Remembers what it was asked to write."""
 
     def __init__(self) -> None:
-        self.written: list[tuple[Image, list[Detection]]] = []
+        self.written: list[tuple[Image, list[MeasuredDetection]]] = []
 
-    def write(self, image: Image, detections: Sequence[Detection]) -> None:
-        self.written.append((image, list(detections)))
+    def write(self, image: Image, objects: Sequence[MeasuredDetection]) -> None:
+        self.written.append((image, list(objects)))
+
+
+class FakeDepthEstimator:
+    """Says that everything is at the same distance."""
+
+    def __init__(self, distance_m: float = 5.0) -> None:
+        self.distance_m = distance_m
+
+    def estimate(self, image: Image) -> DepthMap:
+        return np.full(image.shape[:2], self.distance_m, dtype=np.float32)

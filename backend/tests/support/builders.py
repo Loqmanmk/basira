@@ -5,7 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from basira.domain.detection import Detection, ObjectClass, TrackedObject
+from basira.domain.detection import Detection, MeasuredDetection, ObjectClass, TrackedObject
 from basira.domain.geometry import BoundingBox, Zone
 
 _CENTER_X = {Zone.LEFT: 0.15, Zone.CENTER: 0.5, Zone.RIGHT: 0.85}
@@ -40,12 +40,26 @@ def detected(object_class: ObjectClass, zone: Zone = Zone.CENTER) -> Detection:
     return Detection(object_class=object_class, box=box_in(zone), confidence=0.87)
 
 
-def write_video(path: Path, *, frames: int = 5, width: int = 320, height: int = 240) -> Path:
-    """Create a small video whose frames get brighter."""
+def measured(
+    object_class: ObjectClass, distance_m: float | None = 4.0, zone: Zone = Zone.CENTER
+) -> MeasuredDetection:
+    return MeasuredDetection(detected(object_class, zone), distance_m)
+
+
+def write_video(
+    path: Path,
+    *,
+    frames: int = 5,
+    width: int = 320,
+    height: int = 240,
+    brightness: int | None = None,
+) -> Path:
+    """Create a small video with a fixed brightness, or whose frames get brighter."""
     fourcc = cv2.VideoWriter.fourcc(*"mp4v")
     writer = cv2.VideoWriter(str(path), fourcc, 10.0, (width, height))
     assert writer.isOpened()
     for index in range(frames):
-        writer.write(np.full((height, width, 3), 20 + 10 * index, dtype=np.uint8))
+        value = 20 + 10 * index if brightness is None else brightness
+        writer.write(np.full((height, width, 3), value, dtype=np.uint8))
     writer.release()
     return path

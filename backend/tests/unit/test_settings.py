@@ -61,6 +61,7 @@ def test_each_profile_uses_a_model_from_the_catalog(name: str) -> None:
     catalog = load_model_catalog(CONFIG_DIR / "models.yaml")
 
     assert catalog.models[profile.detector.model].classes["stop sign"] is ObjectClass.STOP_SIGN
+    assert profile.depth.model in catalog.depth_models
 
 
 @pytest.mark.parametrize(
@@ -68,6 +69,8 @@ def test_each_profile_uses_a_model_from_the_catalog(name: str) -> None:
     [
         {"url": "http://github.com/a/b.pt"},
         {"url": "https://example.com/a/b.pt"},
+        # A branch name can point to another file tomorrow. Only a commit is fixed.
+        {"url": "https://huggingface.co/a/b/resolve/main/b.pt"},
         {"file": "../b.pt"},
         {"file": "b.exe"},
         {"sha256": "abc"},

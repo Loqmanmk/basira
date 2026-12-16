@@ -8,6 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from basira.domain.detection import ObjectClass
 
+# A Hugging Face address must contain a commit, because the files of a branch can change.
+_TRUSTED_URL = r"^https://(github\.com/|huggingface\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/)[^?#]+$"
+
 
 class _Settings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
@@ -70,19 +73,28 @@ class RiskSettings(_Settings):
     announcement: AnnouncementSettings
 
 
-class ModelSettings(_Settings):
-    """One model file that Basira trusts."""
+class ModelFile(_Settings):
+    """One file that Basira trusts."""
 
     # A plain file name: a path could write outside the models folder.
-    file: str = Field(pattern=r"^[A-Za-z0-9_-]+\.pt$")
-    url: str = Field(pattern=r"^https://github\.com/")
+    file: str = Field(pattern=r"^[A-Za-z0-9_-]+\.(pt|safetensors|json)$")
+    url: str = Field(pattern=_TRUSTED_URL)
     size_bytes: int = Field(gt=0)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ModelSettings(ModelFile):
     classes: dict[str, ObjectClass] = Field(min_length=1)
+
+
+class DepthModelSettings(_Settings):
+    folder: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    files: list[ModelFile] = Field(min_length=1)
 
 
 class ModelCatalog(_Settings):
     models: dict[str, ModelSettings]
+    depth_models: dict[str, DepthModelSettings]
 
 
 class DetectorSettings(_Settings):
@@ -94,13 +106,85 @@ class DetectorSettings(_Settings):
     min_confidence: float = Field(gt=0, lt=1)
 
 
+class DepthSettings(_Settings):
+    model: str
+    device: Literal["cuda", "cpu"]
+    half_precision: bool
+    image_size_px: Annotated[int, Field(ge=14, multiple_of=14)]
+    """The shorter side. The model works on blocks of 14 pixels."""
+
+
 class VideoSettings(_Settings):
     max_frame_pixels: int = Field(gt=0)
 
 
 class ProfileSettings(_Settings):
     detector: DetectorSettings
+    depth: DepthSettings
     video: VideoSettings
+
+
+class RegionSettings(_Settings):
+    left: float = Field(ge=0, le=1)
+    right: float = Field(ge=0, le=1)
+    top: float = Field(ge=0, le=1)
+    bottom: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _is_not_empty(self) -> Self:
+        if self.left >= self.right or self.top >= self.bottom:
+            raise ValueError("the region is empty")
+        return self
+
+
+class SmoothingSettings(_Settings):
+    window_ms: int = Field(gt=0)
+    min_measures_for_speed: int = Field(ge=2)
+    min_span_for_speed_ms: int = Field(gt=0)
+
+
+class CalibrationSettings(_Settings):
+    every_nth_image: int = Field(ge=1)
+    min_measures_per_clip: int = Field(ge=1)
+
+
+class DistanceGoalSettings(_Settings):
+    min_distance_m: float = Field(gt=0)
+    max_distance_m: float = Field(gt=0)
+    max_mean_error: float = Field(gt=0, lt=1)
+
+
+class DistanceSettings(_Settings):
+    region: RegionSettings
+    smoothing: SmoothingSettings
+    calibration: CalibrationSettings
+    goal: DistanceGoalSettings
+
+
+class PhoneSettings(_Settings):
+    """The distance correction of one phone, valid only for the model that made it."""
+
+    scale: float = Field(gt=0)
+    offset_m: float
+    distances_m: list[float]
+    depth_model: str
+    depth_image_size_px: int
+
+
+def load_distance_settings(path: Path) -> DistanceSettings:
+    return DistanceSettings.model_validate(_read_yaml(path))
+
+
+def load_phone(path: Path) -> PhoneSettings:
+    return PhoneSettings.model_validate(_read_yaml(path))
+
+
+def save_phone(path: Path, phone: PhoneSettings) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # "x" refuses to replace a correction that may have taken an hour of filming.
+    with path.open("x", encoding="utf-8", newline="\n") as file:
+        file.write("# Written by `basira calibrate`. Film again instead of editing it.\n")
+        yaml.safe_dump(phone.model_dump(), file, sort_keys=False)
 
 
 def load_risk_settings(path: Path) -> RiskSettings:
