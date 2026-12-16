@@ -113,15 +113,20 @@ For each tracked object:
 
 | Level | Example | Phone behaviour |
 |---|---|---|
-| Urgent | Vehicle with under 3 s to contact, or an obstacle in the centre under 1.5 m | Interrupts speech, strong vibration |
-| Warning | Stairs ahead, pole at 3 m in the centre | Speaks when the current phrase ends |
+| Urgent | Vehicle approaching faster than 2 m/s with under 3 s to contact, or an obstacle or person in the centre under 1.5 m | Interrupts speech, strong vibration |
+| Warning | Stairs ahead, pole at 3 m in the centre, person in the centre under 2 m | Speaks when the current phrase ends |
 | Information | Crosswalk ahead, stop sign | Speaks only if nothing else is waiting |
-| Ignore | Parked car far to the side | Silent |
+| Ignore | Parked car to the side, people further than 2 m | Silent |
+
+**Two cases decided in phase 1:**
+
+- **Walking towards a parked car** also reduces the distance. The time to contact therefore counts only when the distance closes faster than walking speed (2 m/s).
+- **Missing distance:** a vehicle, stairs or a pole in the centre gives a warning without a number. It is never urgent. Other objects stay silent.
 
 **Rules against noise:**
 
-- An object must be seen in several frames before it is announced.
-- The same object is not repeated before a cooldown, unless its level rises.
+- An object must be seen in 3 frames before it is announced, or 2 frames if it is urgent.
+- The same object is not repeated before a cooldown, unless its level rises. An object that becomes urgent again is always repeated. One that only becomes a warning again waits for the cooldown.
 - Enter and exit thresholds differ, so a value near the limit does not flicker.
 - An alert older than 700 ms is dropped.
 
@@ -325,7 +330,7 @@ Create an empty repository on GitHub first, with no README.
 - Domain values: box, zone, distance, tracked object, hazard, alert.
 - Risk rules and engine, time to contact, cooldown, two-threshold logic.
 - Announcer that picks one message.
-- Ports, plus fakes for the tests. Time comes from a `Clock` port, so tests never sleep.
+- The `Clock` port and its fake, so tests never sleep. The detector, depth and tracker ports arrive with their first real adapter, in phases 2, 3 and 4.
 
 **Done when:** tests cover approaching car, parked car, two dangers at once, repeated object, missing distance and level increase. Domain coverage is 90% or more.
 
@@ -333,8 +338,8 @@ Create an empty repository on GitHub first, with no README.
 git status
 git add backend/src/basira/domain backend/tests/unit
 git commit -m "feat: add risk engine and alert rules"
-git add backend/src/basira/application backend/config
-git commit -m "feat: add announcer and model ports"
+git add backend/src/basira/application backend/src/basira/infrastructure/settings.py backend/src/basira/bootstrap.py backend/config
+git commit -m "feat: add announcer and risk settings"
 git push
 ```
 

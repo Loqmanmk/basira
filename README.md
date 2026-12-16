@@ -6,7 +6,9 @@ Basira ("insight" in Arabic) is a prototype walking assistant for visually impai
 
 ## Status
 
-Phase 0: foundation. The project structure and the quality checks exist. **Nothing is detected or announced yet.** The phases are in [docs/PLAN.md](docs/PLAN.md).
+Phase 1: the risk engine. Given objects with a position and a distance, the code chooses one alert or silence. **No camera, AI model or voice is connected yet.** The phases are in [docs/PLAN.md](docs/PLAN.md).
+
+The alert thresholds are in [backend/config/risk.yaml](backend/config/risk.yaml). They are starting values, not measured yet.
 
 ## Requirements
 
@@ -35,7 +37,7 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy
 uv run lint-imports
-uv run pytest
+uv run pytest --cov=basira.domain --cov-branch --cov-fail-under=90
 ```
 
 In `frontend`:
