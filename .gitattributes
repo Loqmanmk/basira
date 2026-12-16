@@ -1,0 +1,4 @@
+# Same line endings on Windows and in Linux CI, so format checks agree.
+* text=auto eol=lf
+*.png binary
+*.jpg binary

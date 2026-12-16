@@ -1,0 +1,54 @@
+# Secrets and certificates
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+
+# Private media: camera frames and recordings never go to Git
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+/recordings/
+
+# Model weights
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.engine
+/models/
+/backend/models/
+
+# Datasets and training runs
+/datasets/
+/training/datasets/
+/training/runs/
+runs/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+.coverage
+htmlcov/
+dist/
+*.egg-info/
+
+# Node
+node_modules/
+coverage/
+*.tsbuildinfo
+
+# Local tools
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
