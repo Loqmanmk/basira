@@ -26,6 +26,10 @@ updates:
       - dependency-name: jsdom
         update-types: ["version-update:semver-major"]
 
+      # The types must match the Node version we run (see frontend/.nvmrc).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
