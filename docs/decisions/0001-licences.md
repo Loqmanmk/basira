@@ -22,7 +22,7 @@ Only the **Small** depth models are Apache-2.0. The authors publish Base and Lar
 
 ## Still open
 
-- The `-hf` model card states no licence. We take it to be Apache-2.0, like the original Small weights by the same authors. Phase 3 pins revision `fd2c22027eaf20374204f14099b8341e1925ad39`.
+- The `-hf` model card states no licence. We take it to be Apache-2.0, like the original Small weights by the same authors. `backend/config/models.yaml` pins revision `fd2c22027eaf20374204f14099b8341e1925ad39` and the SHA-256 of each file.
 - The depth model was trained on Virtual KITTI 2. The authors of Virtual KITTI 1 limit it to non-commercial use. Read the terms of version 2 before any commercial use of Basira.
 - The datasets of phase 5 are not chosen yet. Check the licence of each one before using it.
 

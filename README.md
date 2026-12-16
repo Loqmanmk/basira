@@ -6,7 +6,7 @@ Basira ("insight" in Arabic) is a prototype walking assistant for visually impai
 
 ## Status
 
-Phase 2: detection on recorded videos. The code finds people, vehicles and stop signs in a video file. The risk engine from phase 1 is ready, but **not connected yet: there is no distance, live camera or voice**. The phases are in [docs/PLAN.md](docs/PLAN.md).
+Phase 3: distances on recorded videos. The code finds people, vehicles and stop signs in a video file and estimates how far they are. **The real distance error is not measured yet.** The risk engine from phase 1 is ready, but not connected: there is no tracking, live camera or voice. The phases are in [docs/PLAN.md](docs/PLAN.md).
 
 The alert thresholds are in [backend/config/risk.yaml](backend/config/risk.yaml). They are starting values, not measured yet.
 
@@ -31,7 +31,7 @@ npm run dev
 
 ## Analyse a recorded video
 
-Download the two models once. Each file is checked against its official SHA-256:
+Download the models once, about 125 MB. Each file is checked against its official SHA-256:
 
 ```bash
 uv run --project backend python scripts/download_models.py
@@ -45,7 +45,23 @@ uv run --project backend basira analyze recordings/street.mp4 --output recording
 
 Without an NVIDIA GPU, add `--profile cpu`. To compare models, add `--model yolo26n` or `--model yolo26s`.
 
+Without a correction for your phone, the video says `UNCALIBRATED DISTANCES`. The next section explains how to make one, then add `--phone my-phone`.
+
 The result is a copy of your video, so it is as private as the original. Git ignores the `recordings` folder.
+
+## Correct the distances for a phone
+
+You need a tape measure, a helper who agrees to be filmed, and a quiet place away from traffic. Film in the same mode as your walking videos, in landscape, without zoom, with the helper in the center.
+
+1. Film 3 seconds at 1, 2, 3, 5 and 8 m. Name each clip by its distance, like `2m.mp4`, and put them in `recordings/calibration`.
+2. In **another place**, film at 1, 1.5, 2.5, 4 and 5 m for `recordings/check`. Never move a clip between the two folders: the error would look too small.
+
+```bash
+uv run --project backend basira calibrate recordings/calibration --phone my-phone
+uv run --project backend basira check-distance recordings/check --phone my-phone
+```
+
+The first command saves two numbers in `backend/config/phones/my-phone.yaml`. The second one shows the error before and after the correction.
 
 ## Run the checks
 

@@ -365,10 +365,12 @@ git push
 
 **Build**
 - Depth adapter, object distance from the depth map, smoothing.
-- Calibration command: photograph an object at 1, 2, 3, 5 and 8 m, then fit a correction for the phone.
-- Error report using photos that were not used for calibration.
+- Calibration command: film a person for 3 seconds at 1, 2, 3, 5 and 8 m, then fit a straight-line correction for the phone. Clips, not photos, because many phones use another field of view for photos.
+- Error report using clips from another place, at 1, 1.5, 2.5, 4 and 5 m.
+- The correction stores the depth model and image size it was made with, because another size changes the distances.
+- Smoothing is tested with simulated objects. It is connected in phase 4, with the tracker.
 
-**Author's task:** take the photos with a tape measure.
+**Author's task:** film the clips with a tape measure. Check the correction again in phase 8, because the live web camera may have another field of view.
 
 **Done when:** the error before and after calibration is in `docs/evaluation.md`. If the target is missed, the app speaks in bands ("proche", "devant") instead of metres.
 
@@ -376,7 +378,7 @@ git push
 git status
 git add backend/src/basira/infrastructure/vision backend/src/basira/application/distance.py backend/tests
 git commit -m "feat: estimate object distance from a single camera"
-git add backend/config backend/src/basira/cli.py docs/evaluation.md
+git add backend/config backend/src/basira/cli.py backend/src/basira/domain/calibration.py docs/evaluation.md
 git commit -m "feat: add per-phone distance calibration"
 git push
 ```
