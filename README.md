@@ -6,7 +6,7 @@ Basira ("insight" in Arabic) is a prototype walking assistant for visually impai
 
 ## Status
 
-Phase 1: the risk engine. Given objects with a position and a distance, the code chooses one alert or silence. **No camera, AI model or voice is connected yet.** The phases are in [docs/PLAN.md](docs/PLAN.md).
+Phase 2: detection on recorded videos. The code finds people, vehicles and stop signs in a video file. The risk engine from phase 1 is ready, but **not connected yet: there is no distance, live camera or voice**. The phases are in [docs/PLAN.md](docs/PLAN.md).
 
 The alert thresholds are in [backend/config/risk.yaml](backend/config/risk.yaml). They are starting values, not measured yet.
 
@@ -15,6 +15,7 @@ The alert thresholds are in [backend/config/risk.yaml](backend/config/risk.yaml)
 - Python 3.11 or later and [uv](https://docs.astral.sh/uv/)
 - Node.js 24
 - Git
+- An NVIDIA GPU is recommended. On Windows, the installed packages take about 4 GB.
 
 ## Set up
 
@@ -28,13 +29,31 @@ npm ci
 npm run dev
 ```
 
+## Analyse a recorded video
+
+Download the two models once. Each file is checked against its official SHA-256:
+
+```bash
+uv run --project backend python scripts/download_models.py
+```
+
+Then, with your own video:
+
+```bash
+uv run --project backend basira analyze recordings/street.mp4 --output recordings/street-result.mp4
+```
+
+Without an NVIDIA GPU, add `--profile cpu`. To compare models, add `--model yolo26n` or `--model yolo26s`.
+
+The result is a copy of your video, so it is as private as the original. Git ignores the `recordings` folder.
+
 ## Run the checks
 
 In `backend`:
 
 ```bash
-uv run ruff check .
-uv run ruff format --check .
+uv run ruff check . ../scripts
+uv run ruff format --check . ../scripts
 uv run mypy
 uv run lint-imports
 uv run pytest --cov=basira.domain --cov-branch --cov-fail-under=90
@@ -46,7 +65,7 @@ In `frontend`:
 npm run check
 ```
 
-CI runs the same checks, plus dependency audits and a secret scan. It needs no GPU and downloads no model.
+CI runs the same checks, plus dependency audits and a secret scan. It needs no GPU and downloads no model: it runs the detector with random weights. The tests on the real models run only where the models are downloaded.
 
 ## Privacy
 

@@ -354,7 +354,7 @@ git push
 
 ```bash
 git status
-git add scripts/download_models.py backend/src/basira/infrastructure/vision backend/tests/contract
+git add scripts/download_models.py backend/config/models.yaml backend/src/basira/infrastructure/vision backend/tests/contract
 git commit -m "feat: add YOLO object detector"
 git add backend/src/basira/infrastructure/video backend/src/basira/cli.py backend/src/basira/bootstrap.py
 git commit -m "feat: analyse recorded videos from the command line"
