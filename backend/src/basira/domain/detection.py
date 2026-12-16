@@ -1,0 +1,58 @@
+"""What was seen, and what is known about it."""
+
+import math
+from dataclasses import dataclass
+from enum import StrEnum
+
+from basira.domain.geometry import BoundingBox
+
+
+class ObjectClass(StrEnum):
+    PERSON = "person"
+    BICYCLE = "bicycle"
+    CAR = "car"
+    MOTORCYCLE = "motorcycle"
+    BUS = "bus"
+    TRUCK = "truck"
+    STOP_SIGN = "stop_sign"
+    CROSSWALK = "crosswalk"
+    STAIRS = "stairs"
+    POLE = "pole"
+
+
+VEHICLES = frozenset(
+    {
+        ObjectClass.BICYCLE,
+        ObjectClass.CAR,
+        ObjectClass.MOTORCYCLE,
+        ObjectClass.BUS,
+        ObjectClass.TRUCK,
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class TrackedObject:
+    """One object that keeps its `track_id` between frames.
+
+    `None` means "not measured". It is never replaced by a guess.
+    """
+
+    track_id: int
+    object_class: ObjectClass
+    box: BoundingBox
+    distance_m: float | None
+    closing_speed_mps: float | None
+    """How fast the object gets closer. Negative when it moves away."""
+
+    def __post_init__(self) -> None:
+        if self.distance_m is not None and not 0 <= self.distance_m < math.inf:
+            raise ValueError(f"impossible distance: {self.distance_m}")
+        if self.closing_speed_mps is not None and not math.isfinite(self.closing_speed_mps):
+            raise ValueError(f"impossible closing speed: {self.closing_speed_mps}")
+
+    @property
+    def time_to_contact_s(self) -> float | None:
+        if self.distance_m is None or self.closing_speed_mps is None or self.closing_speed_mps <= 0:
+            return None
+        return self.distance_m / self.closing_speed_mps

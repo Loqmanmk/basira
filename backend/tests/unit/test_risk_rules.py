@@ -1,0 +1,151 @@
+import pytest
+from builders import tracked
+
+from basira.domain.detection import VEHICLES, ObjectClass
+from basira.domain.geometry import Zone
+from basira.domain.hazard import RiskLevel
+from basira.domain.risk.rules import ApproachingVehicleRule, LandmarkRule, ObstacleRule, Threshold
+
+APPROACHING = ApproachingVehicleRule(
+    min_closing_speed_mps=2.0, time_to_contact_s=Threshold(enter=3.0, exit=4.0)
+)
+OBSTACLE = ObstacleRule(
+    object_classes=frozenset({ObjectClass.POLE}),
+    urgent_distance_m=Threshold(enter=1.5, exit=1.8),
+    warning_distance_m=Threshold(enter=5.0, exit=5.5),
+    warn_when_distance_unknown=True,
+)
+LANDMARK = LandmarkRule(
+    object_classes=frozenset({ObjectClass.CROSSWALK}),
+    zones=frozenset({Zone.CENTER}),
+    distance_m=Threshold(enter=5.0, exit=5.5),
+)
+
+
+def test_threshold_is_easier_to_keep_than_to_cross() -> None:
+    threshold = Threshold(enter=1.5, exit=1.8)
+
+    assert threshold.is_met(1.49, already_met=False)
+    assert not threshold.is_met(1.6, already_met=False)
+    assert threshold.is_met(1.6, already_met=True)
+    assert not threshold.is_met(1.81, already_met=True)
+
+
+@pytest.mark.parametrize(("enter", "exit_"), [(2.0, 1.0), (0.0, 1.0), (-1.0, 1.0)])
+def test_threshold_refuses_limits_in_the_wrong_order(enter: float, exit_: float) -> None:
+    with pytest.raises(ValueError, match="threshold"):
+        Threshold(enter=enter, exit=exit_)
+
+
+class TestApproachingVehicle:
+    @pytest.mark.parametrize("vehicle", sorted(VEHICLES))
+    @pytest.mark.parametrize("zone", list(Zone))
+    def test_urgent_under_three_seconds_in_any_zone(self, vehicle: ObjectClass, zone: Zone) -> None:
+        obj = tracked(vehicle, 10.0, closing_speed_mps=4.0)
+
+        assert APPROACHING.assess(obj, zone, RiskLevel.IGNORE) is RiskLevel.URGENT
+
+    def test_ignored_when_contact_is_far_in_time(self) -> None:
+        obj = tracked(ObjectClass.CAR, 20.0, closing_speed_mps=4.0)
+
+        assert APPROACHING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    def test_walking_towards_a_parked_car_is_not_an_approaching_car(self) -> None:
+        obj = tracked(ObjectClass.CAR, 3.0, closing_speed_mps=1.4)
+
+        assert APPROACHING.assess(obj, Zone.LEFT, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    @pytest.mark.parametrize(("distance_m", "speed"), [(None, 4.0), (4.0, None)])
+    def test_ignored_when_a_measure_is_missing(
+        self, distance_m: float | None, speed: float | None
+    ) -> None:
+        obj = tracked(ObjectClass.CAR, distance_m, closing_speed_mps=speed)
+
+        assert APPROACHING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    def test_stays_urgent_until_the_exit_limit(self) -> None:
+        obj = tracked(ObjectClass.CAR, 14.0, closing_speed_mps=4.0)
+
+        assert APPROACHING.assess(obj, Zone.LEFT, RiskLevel.WARNING) is RiskLevel.IGNORE
+        assert APPROACHING.assess(obj, Zone.LEFT, RiskLevel.URGENT) is RiskLevel.URGENT
+
+    def test_a_person_is_not_a_vehicle(self) -> None:
+        obj = tracked(ObjectClass.PERSON, 4.0, closing_speed_mps=4.0)
+
+        assert APPROACHING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+
+class TestObstacle:
+    @pytest.mark.parametrize(
+        ("distance_m", "held", "expected"),
+        [
+            (1.4, RiskLevel.IGNORE, RiskLevel.URGENT),
+            (1.6, RiskLevel.WARNING, RiskLevel.WARNING),
+            (1.6, RiskLevel.URGENT, RiskLevel.URGENT),
+            (3.0, RiskLevel.IGNORE, RiskLevel.WARNING),
+            (5.2, RiskLevel.IGNORE, RiskLevel.IGNORE),
+            (5.2, RiskLevel.WARNING, RiskLevel.WARNING),
+            (6.0, RiskLevel.WARNING, RiskLevel.IGNORE),
+            (None, RiskLevel.URGENT, RiskLevel.WARNING),
+        ],
+    )
+    def test_level_in_the_center(
+        self, distance_m: float | None, held: RiskLevel, expected: RiskLevel
+    ) -> None:
+        obj = tracked(ObjectClass.POLE, distance_m)
+
+        assert OBSTACLE.assess(obj, Zone.CENTER, held) is expected
+
+    @pytest.mark.parametrize("zone", [Zone.LEFT, Zone.RIGHT])
+    @pytest.mark.parametrize("distance_m", [1.0, None])
+    def test_ignored_on_the_sides(self, zone: Zone, distance_m: float | None) -> None:
+        obj = tracked(ObjectClass.POLE, distance_m)
+
+        assert OBSTACLE.assess(obj, zone, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    def test_unknown_distance_can_be_configured_as_silent(self) -> None:
+        rule = ObstacleRule(
+            object_classes=frozenset({ObjectClass.PERSON}),
+            urgent_distance_m=Threshold(enter=1.5, exit=1.8),
+            warning_distance_m=Threshold(enter=2.0, exit=2.3),
+            warn_when_distance_unknown=False,
+        )
+
+        level = rule.assess(tracked(ObjectClass.PERSON, None), Zone.CENTER, RiskLevel.IGNORE)
+
+        assert level is RiskLevel.IGNORE
+
+    def test_other_classes_are_ignored(self) -> None:
+        obj = tracked(ObjectClass.CROSSWALK, 1.0)
+
+        assert OBSTACLE.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+
+class TestLandmark:
+    @pytest.mark.parametrize(
+        ("object_class", "distance_m", "zone", "expected"),
+        [
+            (ObjectClass.CROSSWALK, 4.0, Zone.CENTER, RiskLevel.INFORMATION),
+            (ObjectClass.CROSSWALK, 6.0, Zone.CENTER, RiskLevel.IGNORE),
+            (ObjectClass.CROSSWALK, None, Zone.CENTER, RiskLevel.IGNORE),
+            (ObjectClass.CROSSWALK, 4.0, Zone.LEFT, RiskLevel.IGNORE),
+            (ObjectClass.CAR, 4.0, Zone.CENTER, RiskLevel.IGNORE),
+        ],
+    )
+    def test_level(
+        self,
+        object_class: ObjectClass,
+        distance_m: float | None,
+        zone: Zone,
+        expected: RiskLevel,
+    ) -> None:
+        obj = tracked(object_class, distance_m)
+
+        assert LANDMARK.assess(obj, zone, RiskLevel.IGNORE) is expected
+
+    def test_kept_until_the_exit_limit(self) -> None:
+        obj = tracked(ObjectClass.CROSSWALK, 5.2)
+
+        level = LANDMARK.assess(obj, Zone.CENTER, RiskLevel.INFORMATION)
+
+        assert level is RiskLevel.INFORMATION

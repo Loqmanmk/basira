@@ -5,7 +5,10 @@ description = "Real-time walking assistant for visually impaired people (prototy
 readme = "README.md"
 requires-python = ">=3.11"
 license = "AGPL-3.0-only"
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+]
 
 [dependency-groups]
 dev = [
@@ -14,7 +17,9 @@ dev = [
     "pip-audit>=2.10.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.7",
+    "types-pyyaml>=6.0.12.20261216",
 ]
 
 [build-system]
@@ -66,6 +71,7 @@ include_external_packages = true
 name = "Dependencies point inwards only"
 type = "layers"
 layers = [
+    "basira.bootstrap",
     "basira.infrastructure",
     "basira.application",
     "basira.domain",
@@ -75,4 +81,4 @@ layers = [
 name = "Domain and application never import a framework or an AI library"
 type = "forbidden"
 source_modules = ["basira.domain", "basira.application"]
-forbidden_modules = ["cv2", "fastapi", "torch", "transformers", "ultralytics"]
+forbidden_modules = ["cv2", "fastapi", "pydantic", "torch", "transformers", "ultralytics", "yaml"]
