@@ -6,9 +6,17 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "AGPL-3.0-only"
 dependencies = [
+    "numpy>=2.4.6",
+    "opencv-python>=5.1.0.95",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.5",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
+    "ultralytics>=8.4.242",
 ]
+
+[project.scripts]
+basira = "basira.cli:main"
 
 [dependency-groups]
 dev = [
@@ -54,11 +62,13 @@ select = [
 
 [tool.mypy]
 strict = true
+mypy_path = ["tests/support"]
 python_version = "3.11"
-files = ["src", "tests"]
+files = ["src", "tests", "../scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests/support"]
 addopts = ["--strict-markers", "--strict-config"]
 xfail_strict = true
 filterwarnings = ["error"]
@@ -71,6 +81,7 @@ include_external_packages = true
 name = "Dependencies point inwards only"
 type = "layers"
 layers = [
+    "basira.cli",
     "basira.bootstrap",
     "basira.infrastructure",
     "basira.application",
@@ -82,3 +93,24 @@ name = "Domain and application never import a framework or an AI library"
 type = "forbidden"
 source_modules = ["basira.domain", "basira.application"]
 forbidden_modules = ["cv2", "fastapi", "pydantic", "torch", "transformers", "ultralytics", "yaml"]
+
+# PyTorch: GPU build on the Windows laptop, smaller CPU build on Linux (CI).
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu132", marker = "sys_platform == 'win32'" },
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
+]
+torchvision = [
+    { index = "pytorch-cu132", marker = "sys_platform == 'win32'" },
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
+]

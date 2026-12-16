@@ -1,9 +1,10 @@
 import math
 
 import pytest
-from builders import tracked
+from builders import box_in, tracked
 
-from basira.domain.detection import ObjectClass
+from basira.domain.detection import Detection, ObjectClass
+from basira.domain.geometry import Zone
 
 
 def test_distance_and_speed_can_be_unknown() -> None:
@@ -33,3 +34,9 @@ def test_no_time_to_contact_when_not_approaching(closing_speed_mps: float | None
     car = tracked(ObjectClass.CAR, 10.0, closing_speed_mps=closing_speed_mps)
 
     assert car.time_to_contact_s is None
+
+
+@pytest.mark.parametrize("confidence", [-0.1, 1.1, math.nan])
+def test_impossible_confidence_is_refused(confidence: float) -> None:
+    with pytest.raises(ValueError, match="confidence"):
+        Detection(object_class=ObjectClass.CAR, box=box_in(Zone.LEFT), confidence=confidence)

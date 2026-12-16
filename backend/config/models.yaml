@@ -1,0 +1,23 @@
+# The only models Basira may load. A file with another SHA-256 is refused.
+# Hashes come from the official GitHub release: https://github.com/ultralytics/assets/releases/tag/v8.4.0
+# `classes` links the names used by the model to the names used by Basira. Other classes are ignored.
+models:
+  yolo26n:
+    file: yolo26n.pt
+    url: https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt
+    size_bytes: 5544453
+    sha256: 9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef
+    classes: &coco
+      person: person
+      bicycle: bicycle
+      car: car
+      motorcycle: motorcycle
+      bus: bus
+      truck: truck
+      stop sign: stop_sign
+  yolo26s:
+    file: yolo26s.pt
+    url: https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s.pt
+    size_bytes: 20422725
+    sha256: 646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b
+    classes: *coco

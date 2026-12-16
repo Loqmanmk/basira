@@ -3,9 +3,16 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from basira.infrastructure.settings import load_risk_settings
+from basira.domain.detection import ObjectClass
+from basira.infrastructure.settings import (
+    ModelSettings,
+    load_model_catalog,
+    load_profile,
+    load_risk_settings,
+)
 
-RISK_YAML = Path(__file__).parents[2] / "config" / "risk.yaml"
+CONFIG_DIR = Path(__file__).parents[2] / "config"
+RISK_YAML = CONFIG_DIR / "risk.yaml"
 
 
 def write_changed(tmp_path: Path, old: str, new: str) -> Path:
@@ -46,3 +53,38 @@ def test_an_empty_file_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(ValidationError):
         load_risk_settings(path)
+
+
+@pytest.mark.parametrize("name", ["gpu", "cpu"])
+def test_each_profile_uses_a_model_from_the_catalog(name: str) -> None:
+    profile = load_profile(CONFIG_DIR / f"{name}.yaml")
+    catalog = load_model_catalog(CONFIG_DIR / "models.yaml")
+
+    assert catalog.models[profile.detector.model].classes["stop sign"] is ObjectClass.STOP_SIGN
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"url": "http://github.com/a/b.pt"},
+        {"url": "https://example.com/a/b.pt"},
+        {"file": "../b.pt"},
+        {"file": "b.exe"},
+        {"sha256": "abc"},
+        {"size_bytes": 0},
+        {"classes": {"dog": "dog"}},
+        {"classes": {}},
+    ],
+)
+def test_an_unsafe_model_entry_is_refused(change: dict[str, object]) -> None:
+    entry: dict[str, object] = {
+        "file": "b.pt",
+        "url": "https://github.com/a/b.pt",
+        "size_bytes": 10,
+        "sha256": "a" * 64,
+        "classes": {"person": "person"},
+    }
+    ModelSettings.model_validate(entry)
+
+    with pytest.raises(ValidationError):
+        ModelSettings.model_validate(entry | change)

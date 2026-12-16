@@ -1,6 +1,11 @@
 """Short ways to build domain objects, so each test shows only what matters to it."""
 
-from basira.domain.detection import ObjectClass, TrackedObject
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from basira.domain.detection import Detection, ObjectClass, TrackedObject
 from basira.domain.geometry import BoundingBox, Zone
 
 _CENTER_X = {Zone.LEFT: 0.15, Zone.CENTER: 0.5, Zone.RIGHT: 0.85}
@@ -29,3 +34,18 @@ def tracked(
         distance_m=distance_m,
         closing_speed_mps=closing_speed_mps,
     )
+
+
+def detected(object_class: ObjectClass, zone: Zone = Zone.CENTER) -> Detection:
+    return Detection(object_class=object_class, box=box_in(zone), confidence=0.87)
+
+
+def write_video(path: Path, *, frames: int = 5, width: int = 320, height: int = 240) -> Path:
+    """Create a small video whose frames get brighter."""
+    fourcc = cv2.VideoWriter.fourcc(*"mp4v")
+    writer = cv2.VideoWriter(str(path), fourcc, 10.0, (width, height))
+    assert writer.isOpened()
+    for index in range(frames):
+        writer.write(np.full((height, width, 3), 20 + 10 * index, dtype=np.uint8))
+    writer.release()
+    return path

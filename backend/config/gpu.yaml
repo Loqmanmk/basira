@@ -1,0 +1,11 @@
+# For a laptop with an NVIDIA GPU. Starting values: tune them on recorded clips.
+detector:
+  model: yolo26s
+  device: cuda
+  half_precision: true
+  image_size_px: 640
+  min_confidence: 0.4
+
+video:
+  # 4K. Larger images are refused.
+  max_frame_pixels: 8294400

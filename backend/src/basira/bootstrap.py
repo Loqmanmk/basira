@@ -1,7 +1,10 @@
 """The only place that connects objects together."""
 
+from pathlib import Path
+
 from basira.application.announcer import Announcer
-from basira.application.ports import Clock
+from basira.application.errors import UserError
+from basira.application.ports import Clock, ObjectDetector
 from basira.domain.detection import VEHICLES, ObjectClass
 from basira.domain.geometry import Zone, ZoneLimits
 from basira.domain.risk.engine import RiskEngine
@@ -12,7 +15,14 @@ from basira.domain.risk.rules import (
     RiskRule,
     Threshold,
 )
-from basira.infrastructure.settings import RiskSettings, ThresholdSettings
+from basira.infrastructure.model_files import check_model_file
+from basira.infrastructure.settings import (
+    DetectorSettings,
+    ModelCatalog,
+    RiskSettings,
+    ThresholdSettings,
+)
+from basira.infrastructure.vision.yolo import YoloDetector, load_yolo
 
 
 def build_announcer(settings: RiskSettings, clock: Clock) -> Announcer:
@@ -26,6 +36,22 @@ def build_announcer(settings: RiskSettings, clock: Clock) -> Announcer:
         cooldown_ms=settings.announcement.cooldown_ms,
     )
     return Announcer(engine=engine, clock=clock, max_age_ms=settings.announcement.max_age_ms)
+
+
+def build_detector(
+    settings: DetectorSettings, catalog: ModelCatalog, models_dir: Path
+) -> ObjectDetector:
+    model = catalog.models.get(settings.model)
+    if model is None:
+        raise UserError(f"unknown model {settings.model!r}. Known: {sorted(catalog.models)}")
+    return YoloDetector(
+        load_yolo(check_model_file(model, models_dir)),
+        classes=model.classes,
+        device=settings.device,
+        half_precision=settings.half_precision,
+        image_size_px=settings.image_size_px,
+        min_confidence=settings.min_confidence,
+    )
 
 
 def _build_rules(settings: RiskSettings) -> list[RiskRule]:

@@ -32,6 +32,20 @@ VEHICLES = frozenset(
 
 
 @dataclass(frozen=True, slots=True)
+class Detection:
+    """One object seen in one image, with no memory of earlier images."""
+
+    object_class: ObjectClass
+    box: BoundingBox
+    confidence: float
+    """How sure the model is, from 0 to 1. It is not a measured probability."""
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.confidence <= 1:
+            raise ValueError(f"impossible confidence: {self.confidence}")
+
+
+@dataclass(frozen=True, slots=True)
 class TrackedObject:
     """One object that keeps its `track_id` between frames.
 
