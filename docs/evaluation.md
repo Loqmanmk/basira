@@ -62,3 +62,36 @@ A simulation, not a measurement: an object that does not move, 10 images per sec
 | 1500 ms | 10% | 0% | 0% | 0.1% |
 
 The real noise is unknown. Phase 4 must measure it on real clips.
+
+## Phase 4: speed of the whole chain
+
+Date: 2026-12-17. Same laptop and test clip as above, read at 10 images per second: 100 images. **The laptop was on battery**: the GPU stayed at 780 MHz out of 1560 MHz, and the driver reported that it was limiting itself.
+
+| Step | Mean, two runs | 95th percentile, two runs |
+|---|---|---|
+| Detect | 59.9 and 57.6 ms | 73.3 and 74.3 ms |
+| Track | 2.3 and 2.4 ms | 3.4 and 3.4 ms |
+| Distance | 99.3 and 96.0 ms | 111.1 and 108.5 ms |
+| Risk | 0.6 and 0.6 ms | 0.8 and 0.9 ms |
+| **Total** | **162.1 and 156.5 ms** | **183.1 and 176.1 ms** |
+
+On battery, the same depth test as in phase 3 took 102.1 ms instead of 42.3 ms on 2026-12-16. Whether the laptop was on mains power on 2026-12-16 was not recorded. **To do:** run again on mains power. On battery, the chain is too slow for 10 images per second.
+
+## Phase 4: false urgent alert on the test clip
+
+On the test clip, the chain announced "Stop. Bus devant" at 3.7 s. The bus never moves: the clip only slides the same photo up and down. Yet the depth model brought the bus from 13.9 m to 7.6 m in 1.2 s, so the bus looked like a vehicle approaching at 4 to 6 m/s.
+
+This is one artificial case, not a measurement. It shows a risk to check on real clips in phase 9: the phone moves on the chest of a walking person, and that movement could create false closing speeds.
+
+## Phase 4: tracker and simulated camera sway
+
+A simulation, not a measurement: one box 120 pixels wide in a 1280-pixel image, swaying left and right twice per second, at 10 images per second, for 40 images.
+
+| Sway to each side | Numbers given to the same object | Images without the object |
+|---|---|---|
+| 20 or 40 px | 1 | 0 |
+| 60 px | 2 | 1 |
+| 80 px | 2 | 2 |
+| 100 px | 2 | 9 |
+
+When the object gets a new number, it can be announced again. Real clips must show how much the image really sways.

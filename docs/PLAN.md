@@ -388,11 +388,13 @@ git push
 **First version that can be presented.**
 
 **Build**
-- ByteTrack tracker behind the `ObjectTracker` port, with separate state for each session.
+- ByteTrack tracker behind the `ObjectTracker` port, with separate state for each session. It reports a new object at its first sighting: the risk engine already waits for several sightings.
+- The detector keeps scores from 0.1, so the tracker can follow an object that is partly hidden. Only a score of 0.4 or more starts a new object.
+- Recorded videos are read at 10 images per second, the speed expected from the live app.
 - `ProcessFrame` use case with timing for each step.
 - Annotated video with risk colour, distance and the spoken phrase as a subtitle.
 
-**Done when:** on three recorded clips, the alerts make sense, and parked cars are not repeated.
+**Done when:** on three recorded clips, the alerts make sense, and parked cars are not repeated. Create the `v0.1.0` tag only after this check, never on simulated scenes alone.
 
 ```bash
 git status

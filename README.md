@@ -6,7 +6,7 @@ Basira ("insight" in Arabic) is a prototype walking assistant for visually impai
 
 ## Status
 
-Phase 3: distances on recorded videos. The code finds people, vehicles and stop signs in a video file and estimates how far they are. **The real distance error is not measured yet.** The risk engine from phase 1 is ready, but not connected: there is no tracking, live camera or voice. The phases are in [docs/PLAN.md](docs/PLAN.md).
+Phase 4: the whole chain on recorded videos. The code finds people, vehicles and stop signs, follows them from image to image, estimates how far they are, and writes the phrase the phone would say as a subtitle. **It has not been checked on real street videos yet, and the real distance error is not measured.** There is no live camera or voice yet. The phases are in [docs/PLAN.md](docs/PLAN.md).
 
 The alert thresholds are in [backend/config/risk.yaml](backend/config/risk.yaml). They are starting values, not measured yet.
 
@@ -31,7 +31,7 @@ npm run dev
 
 ## Analyse a recorded video
 
-Download the models once, about 125 MB. Each file is checked against its official SHA-256:
+Download the models once, about 125 MB. Measure speed on mains power: on battery, the GPU of a laptop can be twice as slow. Each file is checked against its official SHA-256:
 
 ```bash
 uv run --project backend python scripts/download_models.py
@@ -45,7 +45,9 @@ uv run --project backend basira analyze recordings/street.mp4 --output recording
 
 Without an NVIDIA GPU, add `--profile cpu`. To compare models, add `--model yolo26n` or `--model yolo26s`.
 
-Without a correction for your phone, the video says `UNCALIBRATED DISTANCES`. The next section explains how to make one, then add `--phone my-phone`.
+The video is read at 10 images per second, the speed expected from the live app, and the result has 10 images per second too. The terminal lists every alert with its time, so you can compare it with what you see.
+
+Without a correction for your phone, the video says `UNCALIBRATED DISTANCES` and the phrases give no distance. The next section explains how to make one, then add `--phone my-phone`.
 
 The result is a copy of your video, so it is as private as the original. Git ignores the `recordings` folder.
 
