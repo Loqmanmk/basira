@@ -6,7 +6,8 @@ from typing import Protocol, TypeAlias
 import numpy as np
 from numpy.typing import NDArray
 
-from basira.domain.detection import Detection, MeasuredDetection
+from basira.application.frame_result import FrameResult
+from basira.domain.detection import Detection, TrackedDetection
 
 Image: TypeAlias = NDArray[np.uint8]
 """Pixels in rows, columns and blue-green-red channels, the order used by OpenCV."""
@@ -28,8 +29,16 @@ class ObjectDetector(Protocol):
 
 
 class AnnotatedImageSink(Protocol):
-    def write(self, image: Image, objects: Sequence[MeasuredDetection]) -> None:
-        """Show or save one image with what was found in it, without changing the image."""
+    def write(self, image: Image, result: FrameResult) -> None:
+        """Show or save one image with what is known about it, without changing the image."""
+        ...
+
+
+class ObjectTracker(Protocol):
+    """Remembers the earlier images, so each phone session needs its own tracker."""
+
+    def update(self, detections: Sequence[Detection]) -> list[TrackedDetection]:
+        """Return the objects seen in this image, including the new ones."""
         ...
 
 

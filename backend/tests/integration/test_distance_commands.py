@@ -1,7 +1,6 @@
 """Calibrate, then check, with videos whose brightness plays the role of the distance."""
 
 import logging
-from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -11,8 +10,10 @@ from builders import detected, write_video
 from fakes import FakeDetector
 
 from basira import cli
+from basira.application.frame_result import FrameResult
 from basira.application.ports import DepthMap, Image
-from basira.domain.detection import MeasuredDetection, ObjectClass
+from basira.domain.detection import ObjectClass
+from basira.infrastructure.video.subtitles import Subtitles
 from basira.infrastructure.video.writer import AnnotatedVideoWriter
 
 
@@ -141,13 +142,22 @@ def analyze(
     distances_m: list[float | None] = []
 
     class SpyWriter(AnnotatedVideoWriter):
-        def __init__(self, path: Path, *, frames_per_second: float, note: str | None) -> None:
-            super().__init__(path, frames_per_second=frames_per_second, note=note)
+        def __init__(
+            self,
+            path: Path,
+            *,
+            frames_per_second: float,
+            subtitles: Subtitles,
+            note: str | None,
+        ) -> None:
+            super().__init__(
+                path, frames_per_second=frames_per_second, subtitles=subtitles, note=note
+            )
             notes.append(note)
 
-        def write(self, image: Image, objects: Sequence[MeasuredDetection]) -> None:
-            super().write(image, objects)
-            distances_m.extend(item.distance_m for item in objects)
+        def write(self, image: Image, result: FrameResult) -> None:
+            super().write(image, result)
+            distances_m.extend(item.tracked.distance_m for item in result.objects)
 
     monkeypatch.setattr(cli, "AnnotatedVideoWriter", SpyWriter)
     video = write_video(tmp_path / "walk.mp4", brightness=40)

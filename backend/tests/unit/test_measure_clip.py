@@ -31,6 +31,7 @@ def measurer(detections: list[Detection], every_nth_image: int = 1) -> ClipMeasu
         zone_limits=ZoneLimits(left=0.33, right=0.67),
         every_nth_image=every_nth_image,
         min_measures=3,
+        min_confidence=0.4,
     )
 
 
@@ -74,3 +75,14 @@ def test_measures_the_largest_person_in_the_center() -> None:
 def test_refuses_a_clip_with_too_few_measures() -> None:
     with pytest.raises(UserError, match="2 images"):
         measurer([detected(ObjectClass.PERSON)]).measure(clip(4, 4))
+
+
+def test_a_weak_detection_is_not_the_helper() -> None:
+    shadow = Detection(
+        object_class=ObjectClass.PERSON,
+        box=BoundingBox(x_min=0.1, y_min=0.1, x_max=0.9, y_max=0.9),
+        confidence=0.2,
+    )
+
+    with pytest.raises(UserError, match="person in the center"):
+        measurer([shadow]).measure(clip(4, 4, 4, 4))

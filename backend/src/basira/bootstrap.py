@@ -3,10 +3,11 @@
 from pathlib import Path
 
 from basira.application.announcer import Announcer
-from basira.application.distance import BoxRegion, DistanceMeter
+from basira.application.distance import BoxRegion, DistanceMeter, DistanceSmoother
 from basira.application.errors import UserError
 from basira.application.measure_clip import ClipMeasurer
-from basira.application.ports import Clock, DepthEstimator, ObjectDetector
+from basira.application.ports import Clock, DepthEstimator, ObjectDetector, ObjectTracker
+from basira.application.process_frame import FrameProcessor
 from basira.domain.calibration import DistanceCorrection
 from basira.domain.detection import VEHICLES, ObjectClass
 from basira.domain.geometry import Zone, ZoneLimits
@@ -26,9 +27,11 @@ from basira.infrastructure.settings import (
     ModelCatalog,
     RiskSettings,
     ThresholdSettings,
+    TrackerSettings,
     ZoneSettings,
 )
 from basira.infrastructure.vision.depth import DepthAnythingEstimator, load_depth_anything
+from basira.infrastructure.vision.tracker import ByteTracker
 from basira.infrastructure.vision.yolo import YoloDetector, load_yolo
 
 
@@ -93,6 +96,40 @@ def build_distance_meter(
     )
 
 
+def build_tracker(settings: TrackerSettings) -> ObjectTracker:
+    """Build a new tracker. It remembers what it saw, so never share it between sessions."""
+    return ByteTracker(
+        new_object_confidence=settings.new_object_confidence,
+        keep_lost_images=settings.keep_lost_images,
+        max_match_cost=settings.max_match_cost,
+    )
+
+
+def build_frame_processor(
+    *,
+    detector: ObjectDetector,
+    tracker: ObjectTracker,
+    estimator: DepthEstimator,
+    risk: RiskSettings,
+    distance: DistanceSettings,
+    correction: DistanceCorrection | None,
+    clock: Clock,
+) -> FrameProcessor:
+    """Build the chain of one session. The two models can be shared between sessions."""
+    smoothing = distance.smoothing
+    return FrameProcessor(
+        detector=detector,
+        tracker=tracker,
+        meter=build_distance_meter(distance, estimator, correction),
+        smoother=DistanceSmoother(
+            window_ms=smoothing.window_ms,
+            min_measures_for_speed=smoothing.min_measures_for_speed,
+            min_span_for_speed_ms=smoothing.min_span_for_speed_ms,
+        ),
+        announcer=build_announcer(risk, clock),
+    )
+
+
 def build_clip_measurer(
     settings: DistanceSettings,
     zones: ZoneSettings,
@@ -106,6 +143,7 @@ def build_clip_measurer(
         zone_limits=_zone_limits(zones),
         every_nth_image=settings.calibration.every_nth_image,
         min_measures=settings.calibration.min_measures_per_clip,
+        min_confidence=settings.calibration.min_confidence,
     )
 
 

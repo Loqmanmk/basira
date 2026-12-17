@@ -20,12 +20,14 @@ class ClipMeasurer:
         zone_limits: ZoneLimits,
         every_nth_image: int,
         min_measures: int,
+        min_confidence: float,
     ) -> None:
         self._detector = detector
         self._meter = meter
         self._zone_limits = zone_limits
         self._every_nth_image = every_nth_image
         self._min_measures = min_measures
+        self._min_confidence = min_confidence
 
     def measure(self, images: Iterable[Image]) -> float:
         """Return the median distance of the person in the center, in meters."""
@@ -49,6 +51,7 @@ class ClipMeasurer:
             detection
             for detection in detections
             if detection.object_class is ObjectClass.PERSON
+            and detection.confidence >= self._min_confidence
             and self._zone_limits.zone_of(detection.box) is Zone.CENTER
         ]
         # Someone else may walk by, far behind the helper.

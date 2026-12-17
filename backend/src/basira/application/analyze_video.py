@@ -1,18 +1,32 @@
-"""Runs the detector on a recorded video and measures how long each step takes."""
+"""Plays a recorded video through the whole chain, as if it were live."""
 
-import time
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
-from basira.application.distance import DistanceMeter
 from basira.application.errors import UserError
-from basira.application.ports import AnnotatedImageSink, Image, ObjectDetector
+from basira.application.ports import AnnotatedImageSink
+from basira.application.process_frame import FrameProcessor
+from basira.application.sampling import TimedImage
+from basira.domain.alert import Alert
 from basira.domain.detection import ObjectClass
 
 _MS_PER_S = 1000
+
+
+class VideoClock:
+    """The time of the video. It ignores how long the processing takes."""
+
+    def __init__(self) -> None:
+        self._now_ms = 0
+
+    def now_ms(self) -> int:
+        return self._now_ms
+
+    def move_to(self, time_ms: int) -> None:
+        self._now_ms = time_ms
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,60 +39,40 @@ class Duration:
 @dataclass(frozen=True, slots=True)
 class AnalysisReport:
     frame_count: int
-    detections_by_class: Counter[ObjectClass]
-    read_ms: Duration
-    detect_ms: Duration
-    measure_ms: Duration
-    write_ms: Duration
+    objects_by_class: Counter[ObjectClass]
+    """Different objects, each counted once with its first name."""
+    alerts: Sequence[Alert]
+    steps_ms: dict[str, Duration]
+    """Every step of the chain, then `total`. Reading and writing the files are not included."""
 
 
 def analyze_video(
-    images: Iterable[Image],
-    detector: ObjectDetector,
-    meter: DistanceMeter,
+    images: Iterable[TimedImage],
+    processor: FrameProcessor,
     sink: AnnotatedImageSink,
-    *,
-    timer: Callable[[], float] = time.perf_counter,
+    clock: VideoClock,
 ) -> AnalysisReport:
-    """Process every image. `timer` returns seconds."""
-    read_s: list[float] = []
-    detect_s: list[float] = []
-    measure_s: list[float] = []
-    write_s: list[float] = []
-    detections_by_class: Counter[ObjectClass] = Counter()
-    iterator = iter(images)
+    first_names: dict[int, ObjectClass] = {}
+    alerts: list[Alert] = []
+    steps_s: list[dict[str, float]] = []
+    for timed in images:
+        clock.move_to(timed.captured_at_ms)
+        result = processor.process(timed.image, captured_at_ms=timed.captured_at_ms)
+        sink.write(timed.image, result)
 
-    while True:
-        start = timer()
-        image = next(iterator, None)
-        end = timer()
-        if image is None:
-            break
-        read_s.append(end - start)
+        steps_s.append({**result.step_s, "total": sum(result.step_s.values())})
+        if result.alert is not None:
+            alerts.append(result.alert)
+        for item in result.objects:
+            first_names.setdefault(item.tracked.track_id, item.tracked.object_class)
 
-        start = timer()
-        detections = detector.detect(image)
-        detect_s.append(timer() - start)
-
-        start = timer()
-        objects = meter.measure(image, detections)
-        measure_s.append(timer() - start)
-
-        start = timer()
-        sink.write(image, objects)
-        write_s.append(timer() - start)
-
-        detections_by_class.update(detection.object_class for detection in detections)
-
-    if not detect_s:
+    if not steps_s:
         raise UserError("the video contains no image")
     return AnalysisReport(
-        frame_count=len(detect_s),
-        detections_by_class=detections_by_class,
-        read_ms=_duration_ms(read_s),
-        detect_ms=_duration_ms(detect_s),
-        measure_ms=_duration_ms(measure_s),
-        write_ms=_duration_ms(write_s),
+        frame_count=len(steps_s),
+        objects_by_class=Counter(first_names.values()),
+        alerts=alerts,
+        steps_ms={step: _duration_ms([times[step] for times in steps_s]) for step in steps_s[0]},
     )
 
 

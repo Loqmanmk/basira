@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from basira.application.errors import UserError
-from basira.application.ports import Image
+from basira.application.sampling import TimedImage
 
 _ACCEPTED_TYPES = {".mp4", ".mov"}
 
@@ -48,16 +48,19 @@ class VideoReader:
     def __exit__(self, *_: object) -> None:
         self._capture.release()
 
-    def __iter__(self) -> Iterator[Image]:
+    def __iter__(self) -> Iterator[TimedImage]:
         expected = int(self._capture.get(cv2.CAP_PROP_FRAME_COUNT))
         count = 0
+        time_ms = 0
         while True:
             # OpenCV applies the rotation that phones store in the file.
             is_read, image = self._capture.read()
             if not is_read:
                 break
             count += 1
-            yield np.asarray(image, dtype=np.uint8)
+            # The real time of each image: phones do not record at a constant speed.
+            time_ms = max(round(self._capture.get(cv2.CAP_PROP_POS_MSEC)), time_ms)
+            yield TimedImage(time_ms, np.asarray(image, dtype=np.uint8))
         if count < expected:
             # The same answer means "end" and "damaged", so a shorter video must be visible.
             _logger.warning("video shorter than announced frames=%d announced=%d", count, expected)

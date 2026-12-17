@@ -1,0 +1,16 @@
+# Starting values, not measured yet. Tune them on recorded clips.
+
+# Recorded videos are read at the speed expected from the live app, or objects would be confirmed
+# faster than in real life.
+images_per_second: 10
+
+tracker:
+  # A weaker detection can continue a known object, but cannot start a new one.
+  new_object_confidence: 0.4
+  # 3 seconds at 10 images per second.
+  keep_lost_images: 30
+  # From 0 (same box) to 1 (no overlap). Above this, it is another object.
+  max_match_cost: 0.8
+
+subtitles:
+  duration_ms: 2000

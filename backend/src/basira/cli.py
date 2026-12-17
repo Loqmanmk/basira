@@ -7,13 +7,15 @@ from collections.abc import Sequence
 from pathlib import Path
 from statistics import fmean
 
-from basira.application.analyze_video import AnalysisReport, analyze_video
+from basira.application.analyze_video import AnalysisReport, VideoClock, analyze_video
 from basira.application.errors import UserError
+from basira.application.sampling import sample
 from basira.bootstrap import (
     build_clip_measurer,
     build_depth_estimator,
     build_detector,
-    build_distance_meter,
+    build_frame_processor,
+    build_tracker,
 )
 from basira.domain.calibration import DistanceCorrection, Measure, fit_correction
 from basira.infrastructure.settings import (
@@ -23,11 +25,14 @@ from basira.infrastructure.settings import (
     load_distance_settings,
     load_model_catalog,
     load_phone,
+    load_pipeline_settings,
     load_profile,
     load_risk_settings,
     save_phone,
 )
+from basira.infrastructure.video.phrases import phrase_of
 from basira.infrastructure.video.reader import VideoReader
+from basira.infrastructure.video.subtitles import Subtitles
 from basira.infrastructure.video.writer import AnnotatedVideoWriter
 
 _BACKEND_DIR = Path(__file__).parents[2]
@@ -57,7 +62,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="basira", description="Walking assistant prototype")
     commands = parser.add_subparsers(required=True)
 
-    analyze = commands.add_parser("analyze", help="draw objects and distances on a recorded video")
+    analyze = commands.add_parser("analyze", help="play a recorded video through the whole chain")
     analyze.add_argument("input", type=Path, help="an .mp4 or .mov file")
     analyze.add_argument("--output", type=Path, required=True, help="a new .mp4 file")
     analyze.add_argument("--phone", help="correct the distances for this phone")
@@ -86,38 +91,56 @@ def _analyze(arguments: argparse.Namespace) -> None:
     if arguments.phone is not None:
         correction = _load_correction(arguments.phone, profile.depth)
 
+    pipeline = load_pipeline_settings(_CONFIG_DIR / "pipeline.yaml")
+
+    clock = VideoClock()
     # The files are checked first: loading the models takes seconds.
     with (
         VideoReader(arguments.input, max_frame_pixels=profile.video.max_frame_pixels) as reader,
         AnnotatedVideoWriter(
             arguments.output,
-            frames_per_second=reader.frames_per_second,
+            frames_per_second=min(reader.frames_per_second, pipeline.images_per_second),
+            # A number that cannot be trusted must not look like one that can.
+            subtitles=Subtitles(
+                duration_ms=pipeline.subtitles.duration_ms, with_distance=correction is not None
+            ),
             note=None if correction else "UNCALIBRATED DISTANCES",
         ) as writer,
     ):
-        detector = build_detector(detector_settings, catalog, _MODELS_DIR)
-        meter = build_distance_meter(
-            load_distance_settings(_CONFIG_DIR / "distance.yaml"),
-            build_depth_estimator(profile.depth, catalog, _MODELS_DIR),
-            correction,
+        processor = build_frame_processor(
+            detector=build_detector(detector_settings, catalog, _MODELS_DIR),
+            tracker=build_tracker(pipeline.tracker),
+            estimator=build_depth_estimator(profile.depth, catalog, _MODELS_DIR),
+            risk=load_risk_settings(_CONFIG_DIR / "risk.yaml"),
+            distance=load_distance_settings(_CONFIG_DIR / "distance.yaml"),
+            correction=correction,
+            clock=clock,
         )
-        report = analyze_video(reader, detector, meter, writer)
-    _log_report(report, detector_settings.model, arguments.output)
+        images = sample(reader, images_per_second=pipeline.images_per_second)
+        report = analyze_video(images, processor, writer, clock)
+    _log_report(report, arguments.output, with_distance=correction is not None)
 
 
-def _log_report(report: AnalysisReport, model: str, output: Path) -> None:
-    found = " ".join(f"{name}={count}" for name, count in report.detections_by_class.most_common())
-    _logger.info(
-        "analysis finished model=%s frames=%d output=%s", model, report.frame_count, output
-    )
-    _logger.info("detections over all frames: %s", found or "none")
-    for step, duration in (
-        ("read", report.read_ms),
-        ("detect", report.detect_ms),
-        ("distance", report.measure_ms),
-        ("write", report.write_ms),
-    ):
+def _log_report(report: AnalysisReport, output: Path, *, with_distance: bool) -> None:
+    for alert in report.alerts:
+        minutes, seconds = divmod(alert.captured_at_ms / 1000, 60)
+        _logger.info(
+            "alert time=%02d:%04.1f level=%s phrase=%r",
+            minutes,
+            seconds,
+            alert.level.name.lower(),
+            phrase_of(alert, with_distance=with_distance),
+        )
+    found = " ".join(f"{name}={count}" for name, count in report.objects_by_class.most_common())
+    _logger.info("different objects: %s", found or "none")
+    for step, duration in report.steps_ms.items():
         _logger.info("step=%s mean_ms=%.1f p95_ms=%.1f", step, duration.mean, duration.p95)
+    _logger.info(
+        "analysis finished images=%d alerts=%d output=%s",
+        report.frame_count,
+        len(report.alerts),
+        output,
+    )
 
 
 def _calibrate(arguments: argparse.Namespace) -> None:
@@ -230,7 +253,7 @@ def _measure_clips(folder: Path, profile_name: str) -> list[Measure]:
     for real_m, path in clips:
         with VideoReader(path, max_frame_pixels=profile.video.max_frame_pixels) as reader:
             try:
-                measured_m = measurer.measure(reader)
+                measured_m = measurer.measure(timed.image for timed in reader)
             except UserError as error:
                 raise UserError(f"{path.name}: {error}") from error
         _logger.info("clip=%s real_m=%.2f measured_m=%.2f", path.name, real_m, measured_m)

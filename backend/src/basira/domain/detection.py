@@ -46,6 +46,13 @@ class Detection:
 
 
 @dataclass(frozen=True, slots=True)
+class TrackedDetection:
+    track_id: int
+    """The same number as long as the object is followed."""
+    detection: Detection
+
+
+@dataclass(frozen=True, slots=True)
 class MeasuredDetection:
     detection: Detection
     distance_m: float | None

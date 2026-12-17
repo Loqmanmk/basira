@@ -38,7 +38,7 @@ def play(announcer: Announcer, clock: FakeClock, scene: Scene, *, seconds: float
     alerts = []
     for elapsed_ms in range(0, round(seconds * 1000), FRAME_MS):
         clock.time_ms = start_ms + elapsed_ms
-        alert = announcer.announce(scene(elapsed_ms / 1000), captured_at_ms=clock.time_ms)
+        alert = announcer.decide(scene(elapsed_ms / 1000), captured_at_ms=clock.time_ms).alert
         if alert is not None:
             alerts.append(alert)
     clock.time_ms = start_ms + round(seconds * 1000)
@@ -211,20 +211,20 @@ def test_alert_about_the_past_is_dropped_and_not_counted_as_spoken(
     announcer: Announcer, clock: FakeClock
 ) -> None:
     pole = [tracked(ObjectClass.POLE, 1.0)]
-    announcer.announce(pole, captured_at_ms=0)
+    announcer.decide(pole, captured_at_ms=0)
     clock.time_ms = 100 + MAX_AGE_MS + 1
 
-    assert announcer.announce(pole, captured_at_ms=100) is None
+    assert announcer.decide(pole, captured_at_ms=100).alert is None
 
-    assert announcer.announce(pole, captured_at_ms=200) is not None
+    assert announcer.decide(pole, captured_at_ms=200).alert is not None
 
 
 def test_alert_at_the_age_limit_is_kept(announcer: Announcer, clock: FakeClock) -> None:
     pole = [tracked(ObjectClass.POLE, 1.0)]
-    announcer.announce(pole, captured_at_ms=0)
+    announcer.decide(pole, captured_at_ms=0)
     clock.time_ms = 100 + MAX_AGE_MS
 
-    assert announcer.announce(pole, captured_at_ms=100) is not None
+    assert announcer.decide(pole, captured_at_ms=100).alert is not None
 
 
 def test_empty_street_is_silent(announcer: Announcer, clock: FakeClock) -> None:

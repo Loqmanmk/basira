@@ -27,8 +27,9 @@ def test_analyze_creates_the_result_and_nothing_else(
 
     assert code == 0
     assert sorted(path.name for path in tmp_path.iterdir()) == ["in.mp4", "out.mp4"]
-    assert "frames=5" in caplog.text
-    assert "car=5" in caplog.text
+    # 5 images at 10 per second, the speed of the live app: all are kept.
+    assert "images=5" in caplog.text
+    assert "different objects: car=1" in caplog.text
 
 
 def test_a_mistake_gives_a_clear_message_and_an_error_code(

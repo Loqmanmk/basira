@@ -1,13 +1,21 @@
 """Chooses the one thing worth saying, or silence."""
 
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 from basira.application.ports import Clock
 from basira.domain.alert import Alert
 from basira.domain.detection import TrackedObject
 from basira.domain.hazard import Hazard
 from basira.domain.risk.engine import RiskEngine
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    hazards: Sequence[Hazard]
+    """Every confirmed hazard, even if it was announced before."""
+    alert: Alert | None
 
 
 class Announcer:
@@ -18,12 +26,14 @@ class Announcer:
         self._clock = clock
         self._max_age_ms = max_age_ms
 
-    def announce(self, objects: Iterable[TrackedObject], *, captured_at_ms: int) -> Alert | None:
+    def decide(self, objects: Iterable[TrackedObject], *, captured_at_ms: int) -> Decision:
         # The engine sees every frame, even a late one, so its memory stays complete.
         hazards = self._engine.assess(objects, now_ms=captured_at_ms)
         if self._clock.now_ms() - captured_at_ms > self._max_age_ms:
-            return None
+            return Decision(hazards, alert=None)
+        return Decision(hazards, self._choose(hazards, captured_at_ms))
 
+    def _choose(self, hazards: Sequence[Hazard], captured_at_ms: int) -> Alert | None:
         waiting = [
             hazard for hazard in hazards if self._engine.may_announce(hazard, now_ms=captured_at_ms)
         ]

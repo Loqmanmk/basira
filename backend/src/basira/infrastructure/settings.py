@@ -146,6 +146,7 @@ class SmoothingSettings(_Settings):
 class CalibrationSettings(_Settings):
     every_nth_image: int = Field(ge=1)
     min_measures_per_clip: int = Field(ge=1)
+    min_confidence: float = Field(gt=0, lt=1)
 
 
 class DistanceGoalSettings(_Settings):
@@ -169,6 +170,26 @@ class PhoneSettings(_Settings):
     distances_m: list[float]
     depth_model: str
     depth_image_size_px: int
+
+
+class TrackerSettings(_Settings):
+    new_object_confidence: float = Field(gt=0, lt=1)
+    keep_lost_images: int = Field(ge=1)
+    max_match_cost: float = Field(gt=0, lt=1)
+
+
+class SubtitleSettings(_Settings):
+    duration_ms: int = Field(gt=0)
+
+
+class PipelineSettings(_Settings):
+    images_per_second: float = Field(gt=0)
+    tracker: TrackerSettings
+    subtitles: SubtitleSettings
+
+
+def load_pipeline_settings(path: Path) -> PipelineSettings:
+    return PipelineSettings.model_validate(_read_yaml(path))
 
 
 def load_distance_settings(path: Path) -> DistanceSettings:

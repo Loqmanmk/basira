@@ -4,7 +4,8 @@ detector:
   device: cpu
   half_precision: false
   image_size_px: 480
-  min_confidence: 0.4
+  # Low on purpose: the tracker uses weak detections to follow objects that are partly hidden.
+  min_confidence: 0.1
 
 depth:
   model: depth_anything_v2_small

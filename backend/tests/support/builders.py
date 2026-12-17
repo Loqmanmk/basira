@@ -5,8 +5,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from basira.domain.detection import Detection, MeasuredDetection, ObjectClass, TrackedObject
+from basira.application.frame_result import AssessedObject, FrameResult
+from basira.domain.alert import Alert
+from basira.domain.detection import Detection, ObjectClass, TrackedObject
 from basira.domain.geometry import BoundingBox, Zone
+from basira.domain.hazard import RiskLevel
 
 _CENTER_X = {Zone.LEFT: 0.15, Zone.CENTER: 0.5, Zone.RIGHT: 0.85}
 _HALF_SIZE = 0.1
@@ -40,12 +43,6 @@ def detected(object_class: ObjectClass, zone: Zone = Zone.CENTER) -> Detection:
     return Detection(object_class=object_class, box=box_in(zone), confidence=0.87)
 
 
-def measured(
-    object_class: ObjectClass, distance_m: float | None = 4.0, zone: Zone = Zone.CENTER
-) -> MeasuredDetection:
-    return MeasuredDetection(detected(object_class, zone), distance_m)
-
-
 def write_video(
     path: Path,
     *,
@@ -63,3 +60,28 @@ def write_video(
         writer.write(np.full((height, width, 3), value, dtype=np.uint8))
     writer.release()
     return path
+
+
+def frame_result(
+    *objects: AssessedObject, alert: Alert | None = None, at_ms: int = 0
+) -> FrameResult:
+    return FrameResult(captured_at_ms=at_ms, objects=list(objects), alert=alert, step_s={})
+
+
+def assessed(
+    object_class: ObjectClass = ObjectClass.CAR,
+    distance_m: float | None = 4.0,
+    level: RiskLevel = RiskLevel.IGNORE,
+) -> AssessedObject:
+    return AssessedObject(tracked(object_class, distance_m), level)
+
+
+def alert_for(
+    object_class: ObjectClass,
+    level: RiskLevel = RiskLevel.WARNING,
+    zone: Zone = Zone.CENTER,
+    distance_m: float | None = 3.0,
+) -> Alert:
+    return Alert(
+        object_class=object_class, level=level, zone=zone, distance_m=distance_m, captured_at_ms=0
+    )

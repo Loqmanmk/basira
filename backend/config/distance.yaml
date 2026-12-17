@@ -20,6 +20,7 @@ calibration:
   # Neighbouring images are almost the same, so some can be skipped.
   every_nth_image: 5
   min_measures_per_clip: 5
+  min_confidence: 0.4
 
 # The goal in docs/PLAN.md: error under 25% between 1 and 5 m.
 goal:

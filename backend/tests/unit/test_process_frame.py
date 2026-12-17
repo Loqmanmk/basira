@@ -1,0 +1,138 @@
+"""The whole chain with fake models: from what the camera sees to the alert."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fakes import FakeClock, FakeDepthEstimator, FakeDetector, FakeTracker
+
+from basira.application.frame_result import FrameResult
+from basira.application.ports import DepthMap, Image
+from basira.application.process_frame import FrameProcessor
+from basira.bootstrap import build_frame_processor
+from basira.domain.calibration import DistanceCorrection
+from basira.domain.detection import Detection, ObjectClass
+from basira.domain.geometry import BoundingBox, Zone
+from basira.domain.hazard import RiskLevel
+from basira.infrastructure.settings import load_distance_settings, load_risk_settings
+
+CONFIG_DIR = Path(__file__).parents[2] / "config"
+IMAGE = np.zeros((72, 128, 3), dtype=np.uint8)
+FRAME_MS = 100
+
+
+def seen(object_class: ObjectClass, center_x: float = 0.5) -> Detection:
+    box = BoundingBox(x_min=center_x - 0.1, y_min=0.4, x_max=center_x + 0.1, y_max=0.8)
+    return Detection(object_class=object_class, box=box, confidence=0.9)
+
+
+class Street:
+    """Lets a test decide what is seen and how far it is, image after image."""
+
+    def __init__(self, correction: DistanceCorrection | None = None) -> None:
+        self.detector = FakeDetector()
+        self.depth = FakeDepthEstimator()
+        self.clock = FakeClock()
+        self.processor: FrameProcessor = build_frame_processor(
+            detector=self.detector,
+            tracker=FakeTracker(),
+            estimator=self.depth,
+            risk=load_risk_settings(CONFIG_DIR / "risk.yaml"),
+            distance=load_distance_settings(CONFIG_DIR / "distance.yaml"),
+            correction=correction,
+            clock=self.clock,
+        )
+
+    def next_image(self, distance_m: float, *detections: Detection) -> FrameResult:
+        self.detector.detections = list(detections)
+        self.depth.distance_m = distance_m
+        result = self.processor.process(IMAGE, captured_at_ms=self.clock.time_ms)
+        self.clock.time_ms += FRAME_MS
+        return result
+
+
+def test_a_fast_car_becomes_one_urgent_alert() -> None:
+    street = Street()
+
+    results = [street.next_image(30 - 0.8 * i, seen(ObjectClass.CAR, 0.15)) for i in range(30)]
+
+    alerts = [result.alert for result in results if result.alert is not None]
+    assert [(alert.level, alert.zone) for alert in alerts] == [(RiskLevel.URGENT, Zone.LEFT)]
+    distance_m = alerts[0].distance_m
+    assert distance_m is not None
+    assert 21 < distance_m < 24, "about 3 seconds before contact at 8 m/s"
+
+
+def test_walking_past_a_parked_car_is_silent() -> None:
+    street = Street()
+
+    results = [street.next_image(6 - 0.14 * i, seen(ObjectClass.CAR, 0.85)) for i in range(35)]
+
+    assert all(result.alert is None for result in results)
+
+
+def test_each_object_comes_with_its_confirmed_level() -> None:
+    street = Street()
+
+    for _ in range(3):
+        result = street.next_image(1.0, seen(ObjectClass.POLE), seen(ObjectClass.POLE, 0.1))
+
+    left, center = sorted(result.objects, key=lambda item: item.tracked.box.center_x)
+    assert left.tracked.box.center_x == pytest.approx(0.1)
+    assert left.level is RiskLevel.IGNORE
+    assert center.level is RiskLevel.URGENT
+
+
+def test_the_correction_of_the_phone_changes_the_decision() -> None:
+    """At a raw distance of 6 m, a pole that is really at 3 m must be announced."""
+    without, corrected = Street(), Street(DistanceCorrection(scale=0.5, offset_m=0.0))
+
+    silent = [without.next_image(6.0, seen(ObjectClass.POLE)).alert for _ in range(5)]
+    spoken = [corrected.next_image(6.0, seen(ObjectClass.POLE)).alert for _ in range(5)]
+
+    assert silent == [None] * 5
+    assert any(alert is not None for alert in spoken)
+
+
+def test_every_step_is_timed() -> None:
+    result = Street().next_image(5.0, seen(ObjectClass.CAR))
+
+    assert list(result.step_s) == ["detect", "track", "distance", "risk"]
+    assert all(seconds >= 0 for seconds in result.step_s.values())
+
+
+def test_an_empty_street_is_silent() -> None:
+    result = Street().next_image(5.0)
+
+    assert result.objects == []
+    assert result.alert is None
+
+
+class LeftNearRightFar:
+    """The left half of the image is at 2 m, the right half at 8 m."""
+
+    def estimate(self, image: Image) -> DepthMap:
+        depth = np.full(image.shape[:2], 8.0, dtype=np.float32)
+        depth[:, : image.shape[1] // 2] = 2.0
+        return depth
+
+
+def test_each_object_keeps_its_own_distance() -> None:
+    street = Street()
+    street.processor = build_frame_processor(
+        detector=street.detector,
+        tracker=FakeTracker(),
+        estimator=LeftNearRightFar(),
+        risk=load_risk_settings(CONFIG_DIR / "risk.yaml"),
+        distance=load_distance_settings(CONFIG_DIR / "distance.yaml"),
+        correction=None,
+        clock=street.clock,
+    )
+
+    for _ in range(6):
+        result = street.next_image(0.0, seen(ObjectClass.CAR, 0.2), seen(ObjectClass.CAR, 0.8))
+
+    distances = sorted(
+        (item.tracked.box.center_x, item.tracked.distance_m) for item in result.objects
+    )
+    assert [distance for _, distance in distances] == [pytest.approx(2.0), pytest.approx(8.0)]

@@ -1,55 +1,85 @@
 from collections.abc import Iterator
+from pathlib import Path
 
 import numpy as np
 import pytest
 from builders import detected
-from fakes import FakeDepthEstimator, FakeDetector, FakeSink
+from fakes import FakeDepthEstimator, FakeDetector, FakeSink, FakeTracker
 
-from basira.application.analyze_video import analyze_video
-from basira.application.distance import BoxRegion, DistanceMeter
+from basira.application.analyze_video import VideoClock, analyze_video
 from basira.application.errors import UserError
-from basira.application.ports import Image
+from basira.application.process_frame import FrameProcessor
+from basira.application.sampling import TimedImage
+from basira.bootstrap import build_frame_processor
 from basira.domain.detection import ObjectClass
+from basira.infrastructure.settings import load_distance_settings, load_risk_settings
 
-METER = DistanceMeter(
-    FakeDepthEstimator(6.0), region=BoxRegion(left=0, right=1, top=0, bottom=1), correction=None
-)
-
-
-def images(count: int) -> Iterator[Image]:
-    for value in range(count):
-        yield np.full((4, 4, 3), value, dtype=np.uint8)
+CONFIG_DIR = Path(__file__).parents[2] / "config"
 
 
-def test_every_image_is_written_with_its_detections() -> None:
-    detections = [detected(ObjectClass.CAR), detected(ObjectClass.PERSON)]
-    sink = FakeSink()
-
-    report = analyze_video(images(3), FakeDetector(detections), METER, sink)
-
-    assert [int(image[0, 0, 0]) for image, _ in sink.written] == [0, 1, 2]
-    for _, objects in sink.written:
-        assert [item.detection for item in objects] == detections
-        assert [item.distance_m for item in objects] == [6.0, 6.0]
-    assert report.frame_count == 3
-    assert report.detections_by_class == {ObjectClass.CAR: 3, ObjectClass.PERSON: 3}
-
-
-def test_each_step_is_timed_separately() -> None:
-    # Start and end of: read, detect, measure, write. Then the read that finds the end of the video.
-    moments = iter([0.0, 0.001, 0.001, 0.021, 0.021, 0.051, 0.051, 0.056, 0.056, 0.057])
-
-    report = analyze_video(
-        images(1), FakeDetector(), METER, FakeSink(), timer=lambda: next(moments)
+def processor(clock: VideoClock, distance_m: float = 1.0) -> FrameProcessor:
+    return build_frame_processor(
+        detector=FakeDetector([detected(ObjectClass.POLE), detected(ObjectClass.PERSON)]),
+        tracker=FakeTracker(),
+        estimator=FakeDepthEstimator(distance_m),
+        risk=load_risk_settings(CONFIG_DIR / "risk.yaml"),
+        distance=load_distance_settings(CONFIG_DIR / "distance.yaml"),
+        correction=None,
+        clock=clock,
     )
 
-    assert report.read_ms.mean == pytest.approx(1.0)
-    assert report.detect_ms.mean == pytest.approx(20.0)
-    assert report.detect_ms.p95 == pytest.approx(20.0)
-    assert report.measure_ms.mean == pytest.approx(30.0)
-    assert report.write_ms.mean == pytest.approx(5.0)
+
+def images(count: int) -> Iterator[TimedImage]:
+    for index in range(count):
+        yield TimedImage(index * 100, np.full((4, 4, 3), index, dtype=np.uint8))
+
+
+def test_every_image_is_written_with_its_result() -> None:
+    clock = VideoClock()
+    sink = FakeSink()
+
+    report = analyze_video(images(3), processor(clock), sink, clock)
+
+    assert [int(image[0, 0, 0]) for image, _ in sink.written] == [0, 1, 2]
+    assert [result.captured_at_ms for _, result in sink.written] == [0, 100, 200]
+    assert report.frame_count == 3
+    assert report.objects_by_class == {ObjectClass.POLE: 1, ObjectClass.PERSON: 1}
+
+
+def test_the_alerts_are_kept_in_order() -> None:
+    clock = VideoClock()
+
+    report = analyze_video(images(3), processor(clock), FakeSink(), clock)
+
+    assert [(alert.object_class, alert.captured_at_ms) for alert in report.alerts] == [
+        (ObjectClass.POLE, 100),
+        (ObjectClass.PERSON, 200),
+    ]
+
+
+def test_the_clock_follows_the_video() -> None:
+    """Otherwise every alert would look too old, and be dropped."""
+    clock = VideoClock()
+
+    analyze_video(images(3), processor(clock), FakeSink(), clock)
+
+    assert clock.now_ms() == 200
+
+
+def test_each_step_and_the_total_are_timed() -> None:
+    clock = VideoClock()
+
+    report = analyze_video(images(2), processor(clock), FakeSink(), clock)
+
+    assert list(report.steps_ms) == ["detect", "track", "distance", "risk", "total"]
+    total = report.steps_ms["total"].mean
+    assert total == pytest.approx(
+        sum(duration.mean for step, duration in report.steps_ms.items() if step != "total")
+    )
 
 
 def test_a_video_without_images_is_an_error() -> None:
+    clock = VideoClock()
+
     with pytest.raises(UserError, match="no image"):
-        analyze_video(images(0), FakeDetector(), METER, FakeSink())
+        analyze_video(images(0), processor(clock), FakeSink(), clock)
