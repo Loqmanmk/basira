@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Basira: screens proposed for phase 7 (version 2)</title>
+<style>
+  /* Night indigo and saffron. Every text pair is at least 8.5:1 (see docs/ux.md). */
+  :root {
+    --night: #121738; --ink: #0c1030; --saffron: #ffc145; --moon: #f7f3ff;
+    --coral: #ff9b85; --mist: #b9bee6; --danger: #ffd2c9;
+    /* Designed by the Braille Institute for low vision. Self-hosted in the app; this drawing falls back to the system font if it is not installed. */
+    --type: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 28px 40px; background: #2a2d3e; font-family: var(--type); color: var(--moon); }
+  header { max-width: 900px; margin-bottom: 26px; }
+  h1 { font-size: 22px; margin: 0 0 6px; font-weight: 700; }
+  header p { margin: 0; color: #d8dbf2; font-size: 15px; line-height: 1.45; max-width: 70ch; }
+  .grid { display: grid; grid-template-columns: repeat(3, 250px); gap: 34px 34px; }
+  figure { margin: 0; }
+  figcaption { margin-top: 10px; font-size: 13.5px; line-height: 1.4; color: #e4e6f7; }
+  figcaption strong { color: #fff; display: block; font-size: 15px; margin-bottom: 4px; }
+  .sense { display: block; color: #c3c7e8; margin-top: 4px; }
+
+  .phone { width: 250px; height: 500px; border-radius: 34px; border: 9px solid #05060f; background: var(--night);
+           display: flex; flex-direction: column; align-items: center; padding: 22px 18px 16px; position: relative; overflow: hidden; }
+  .top { align-self: stretch; font-size: 15px; color: var(--mist); }
+  .stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; width: 100%; }
+  .disc { width: 180px; height: 180px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+          text-align: center; font-weight: 700; font-size: 32px; line-height: 1.05; }
+  .ring  { border: 12px solid var(--saffron); color: var(--saffron); }
+  .full  { background: var(--saffron); color: var(--night); box-shadow: 0 0 0 10px rgba(255,193,69,.22); }
+  .broken { border: 12px dashed var(--coral); color: var(--coral); }
+  .square { border-radius: 36px; background: var(--danger); color: var(--night); font-size: 26px; padding: 12px; }
+  .hold { background: conic-gradient(var(--saffron) 0 62%, rgba(255,193,69,.22) 62% 100%); color: var(--night); position: relative; }
+  .hold span { width: 140px; height: 140px; border-radius: 50%; background: var(--saffron); display: flex; align-items: center; justify-content: center; }
+  .say { font-size: 21px; font-weight: 700; text-align: center; line-height: 1.25; max-width: 210px; }
+  .hint { font-size: 16px; color: var(--mist); text-align: center; line-height: 1.3; max-width: 200px; }
+  .foot { font-size: 15px; color: var(--moon); text-decoration: underline; text-underline-offset: 3px; }
+  .practice { align-self: stretch; border: 2px solid var(--mist); border-radius: 16px; padding: 12px; font-size: 16px; text-align: center; color: var(--moon); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Basira, version 2 of the phone screens</h1>
+  <p>The walker hears and feels; the screen is for a low-vision walker and a sighted helper. One disc changes shape with the state, so the state can be seen without reading: an empty ring waits, a full disc works, a broken ring is paused, a square means a problem. Under each phone: what the person hears and feels.</p>
+</header>
+<div class="grid">
+
+  <figure>
+    <div class="phone">
+      <div class="top">Basira</div>
+      <div class="stage">
+        <div class="say">Bonjour.<br>Je vous signale les dangers devant vous.</div>
+        <div class="hint">Je ne remplace pas votre canne.</div>
+        <div class="practice">Touchez l'écran pour entendre un exemple</div>
+      </div>
+    </div>
+    <figcaption><strong>Welcome and practice, first time only</strong>Touch once to hear a sample alert and feel its vibration. Then the voice teaches how to stop: hold one finger on the screen.<span class="sense">Hears: "Exemple : Voiture à gauche, 4 mètres." Feels: two strong pulses.</span></figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top">Prêt</div>
+      <div class="stage">
+        <div class="disc ring">Démarrer</div>
+        <div class="hint">Touchez n'importe où</div>
+      </div>
+      <div class="foot">Réglages</div>
+    </div>
+    <figcaption><strong>Ready</strong>An empty ring: nothing is watching yet. The whole screen is the button.<span class="sense">Hears: "Touchez l'écran pour démarrer."</span></figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top">Assistance active</div>
+      <div class="stage">
+        <div class="disc full">Actif</div>
+        <div class="say">Voiture à gauche, 4 mètres</div>
+        <div class="hint">Maintenez pour arrêter</div>
+      </div>
+    </div>
+    <figcaption><strong>Working</strong>A full disc. The last alert is written for a helper. One touch tells the state; holding stops.<span class="sense">Hears on start: a rising two-note sound, then "Assistance active." On one touch: "Assistance active. Tout fonctionne."</span></figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top">Arrêt</div>
+      <div class="stage">
+        <div class="disc hold"><span>Arrêt…</span></div>
+        <div class="hint">Gardez le doigt sur l'écran</div>
+      </div>
+    </div>
+    <figcaption><strong>Stopping, while the finger is held</strong>The ring fills in one second. Lifting the finger early cancels: a touch in a pocket never stops the assistance.<span class="sense">Hears: a rising tone, then a falling two-note sound and "Assistance arrêtée." Feels: light ticks.</span></figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top">En pause</div>
+      <div class="stage">
+        <div class="disc broken">Pause</div>
+        <div class="say" style="color:var(--coral)">Connexion perdue</div>
+        <div class="hint">Je réessaie toutes les deux secondes</div>
+      </div>
+    </div>
+    <figcaption><strong>Connection lost</strong>A broken ring, within 1.5 seconds of silence from the laptop. It comes back by itself.<span class="sense">Hears: a low double sound, then "Connexion perdue. Assistance en pause." Feels: one long pulse.</span></figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top">Problème</div>
+      <div class="stage">
+        <div class="disc square">Caméra refusée</div>
+        <div class="say" style="font-size:18px">Demandez de l'aide pour l'autoriser dans les réglages du téléphone.</div>
+        <div class="hint">Touchez pour réessayer</div>
+      </div>
+    </div>
+    <figcaption><strong>A problem</strong>A square, not a circle: something needs a person. One sentence, one action.<span class="sense">Hears: "Caméra refusée. Demandez de l'aide pour l'autoriser, puis touchez l'écran."</span></figcaption>
+  </figure>
+
+</div>
+</body>
+</html>
