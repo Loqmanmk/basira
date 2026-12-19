@@ -134,3 +134,16 @@ The first runs of `urban-street` and `busy-square` gave 143.6 and 175.5 ms.
 - **The tracker loses most objects.** In `urban-street`, 1271 objects were seen in one image only, and 1238 of them did not overlap another box: they are real detections, with confidence 0.4 to 0.9, that got a new number at the next image. Only 2 people were followed for 10 images or more. The likely cause is the moving camera. **An object that changes number can never be confirmed, so it can never be announced.**
 
 **What it means:** with these clips, the app would speak far too often (26 urgent alerts in 66 s) and could miss objects. Three changes to test: a tracker that compensates for the camera movement (BoT-SORT), ignoring closing speeds of very far objects and of objects cut by the image edge, and real measures on our own phone.
+
+## Speed after changing the laptop power settings
+
+Date: 2026-12-19. HP ZBook 17 G6, original charger plugged in, Windows power mode "Performances élevées" when plugged in. The GPU power limit rose from 35 W (on battery) to 60 W. The driver still reports a software power limit: 90 W is the maximum of this GPU, and 60 W may come from an HP setting that was not changed.
+
+| Measure | On battery, 2026-12-19 | After the change |
+|---|---|---|
+| Depth model alone, half precision, 518 | 102.1 ms | 39.9 ms |
+| Detection and depth together (shorter side 308) | 137.1 ms | 68.9 ms |
+| Whole chain on `busy-square`, mean | 178.5 ms | **93.8 ms** |
+| Whole chain on `busy-square`, 95th percentile | 210.1 ms | 106.2 ms |
+
+The mean is now under the target of 100 ms, about 10 images per second. The slowest 5% of images are a little above it.
