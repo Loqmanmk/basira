@@ -95,3 +95,9 @@ A simulation, not a measurement: one box 120 pixels wide in a 1280-pixel image, 
 | 100 px | 2 | 9 |
 
 When the object gets a new number, it can be announced again. Real clips must show how much the image really sways.
+
+## Phase 5: our own model
+
+**Not trained.** It needs the author's labelled photos. Precision, recall and mAP per class on unseen places, and 10 failure examples, go here.
+
+The tools were run once, on 40 drawn images from 4 fake places (not photos): the place split, the checks, 5 epochs of training of `yolo26n` on the GPU, the scores on val and test, the failure examples, a refused second use of the test set, and loading the model in the app. No network connection was made. The scores of that run mean nothing and are not reported.

@@ -6,7 +6,7 @@ Basira ("insight" in Arabic) is a prototype walking assistant for visually impai
 
 ## Status
 
-Phase 4: the whole chain on recorded videos. The code finds people, vehicles and stop signs, follows them from image to image, estimates how far they are, and writes the phrase the phone would say as a subtitle. **It has not been checked on real street videos yet, and the real distance error is not measured.** There is no live camera or voice yet. The phases are in [docs/PLAN.md](docs/PLAN.md).
+Phase 4: the whole chain on recorded videos. The code finds people, vehicles and stop signs, follows them from image to image, estimates how far they are, and writes the phrase the phone would say as a subtitle. **It has not been checked on real street videos yet, and the real distance error is not measured.** There is no live camera or voice yet. The tools to train our own model of crosswalks, stairs and poles are ready, but no model is trained: see [training/README.md](training/README.md). The phases are in [docs/PLAN.md](docs/PLAN.md).
 
 The alert thresholds are in [backend/config/risk.yaml](backend/config/risk.yaml). They are starting values, not measured yet.
 
@@ -70,8 +70,8 @@ The first command saves two numbers in `backend/config/phones/my-phone.yaml`. Th
 In `backend`:
 
 ```bash
-uv run ruff check . ../scripts
-uv run ruff format --check . ../scripts
+uv run ruff check . ../scripts ../training
+uv run ruff format --check . ../scripts ../training
 uv run mypy
 uv run lint-imports
 uv run pytest --cov=basira.domain --cov-branch --cov-fail-under=90

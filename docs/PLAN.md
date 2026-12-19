@@ -410,7 +410,9 @@ git push origin v0.1.0
 ### Phase 5. Our own model
 
 **Build**
-- Dataset of crosswalks, stairs and poles: licensed public data plus the author's own photos from Moroccan streets.
+- Dataset of crosswalks, stairs and poles: the author's own photos from Moroccan streets first, labelled with Label Studio on the laptop. Public data only later, one checked source at a time: Open Images has stairs but no pole or crosswalk, so its photos would need new labels.
+- A pole is anything thin and vertical at body height on the pavement: bollards, sign posts, lamp posts, poles. Not tree trunks.
+- Tools: photo checks, near-duplicate search across splits, a split proposal by place, training, evaluation, failure examples. The guide is `training/README.md`.
 - Training and evaluation scripts. Google Colab or Kaggle can be used if there is no GPU.
 - `CompositeDetector` joining the two models.
 
@@ -418,7 +420,7 @@ git push origin v0.1.0
 - Every image must have all three classes labelled. A missing label teaches the model a mistake.
 - Split by place or video, not by image. Near-identical images in train and test give false scores.
 - Blur faces and plates before sharing any photo.
-- Use the test set once, at the end.
+- Use the test set once, at the end. `evaluate.py --final` refuses a second time.
 
 **Done when:** precision, recall and mAP per class are reported on unseen places, with 10 failure examples explained.
 
