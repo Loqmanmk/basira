@@ -10,6 +10,11 @@ zones:
 approaching_vehicle:
   # Faster than walking (about 1.4 m/s), so a parked car is not an approaching car.
   min_closing_speed_mps: 2.0
+  # 108 km/h. Faster, on a city pavement, is a measurement error. Seen on stock videos: up to 53 m/s.
+  max_closing_speed_mps: 30.0
+  # A car cut by the left or right side of the image grows as it enters, which looks like an
+  # approach. 16 of 25 urgent alerts on the stock videos were such cars. Share of image width.
+  side_edge_margin: 0.02
   time_to_contact_s: { enter: 3.0, exit: 4.0 }
 
 # Vehicles, stairs and poles in the center.

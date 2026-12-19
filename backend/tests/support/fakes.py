@@ -58,7 +58,7 @@ class FakeTracker:
         self._last: dict[int, float] = {}
         self._next_id = 1
 
-    def update(self, detections: Sequence[Detection]) -> list[TrackedDetection]:
+    def update(self, image: Image, detections: Sequence[Detection]) -> list[TrackedDetection]:
         free = dict(self._last)
         result = []
         for detection in detections:

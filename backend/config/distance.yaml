@@ -11,9 +11,10 @@ region:
 smoothing:
   # Measures used together. Longer is steadier, but slower to notice a change.
   window_ms: 1000
-  # No closing speed before there is enough to compare.
-  min_measures_for_speed: 4
-  min_span_for_speed_ms: 300
+  # No closing speed before there is enough to compare. With 4 measures over 300 ms, stock videos
+  # gave many false speeds: every false urgent alert came 5 to 7 images after the object appeared.
+  min_measures_for_speed: 6
+  min_span_for_speed_ms: 500
 
 # Clips of one person filmed at distances measured with a tape.
 calibration:

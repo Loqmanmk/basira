@@ -37,8 +37,11 @@ class AnnotatedImageSink(Protocol):
 class ObjectTracker(Protocol):
     """Remembers the earlier images, so each phone session needs its own tracker."""
 
-    def update(self, detections: Sequence[Detection]) -> list[TrackedDetection]:
-        """Return the objects seen in this image, including the new ones."""
+    def update(self, image: Image, detections: Sequence[Detection]) -> list[TrackedDetection]:
+        """Return the objects seen in this image, including the new ones.
+
+        The image lets the tracker measure how the camera moved since the last one.
+        """
         ...
 
 

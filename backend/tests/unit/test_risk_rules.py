@@ -1,13 +1,18 @@
+from dataclasses import replace
+
 import pytest
 from builders import tracked
 
 from basira.domain.detection import VEHICLES, ObjectClass
-from basira.domain.geometry import Zone
+from basira.domain.geometry import BoundingBox, Zone
 from basira.domain.hazard import RiskLevel
 from basira.domain.risk.rules import ApproachingVehicleRule, LandmarkRule, ObstacleRule, Threshold
 
 APPROACHING = ApproachingVehicleRule(
-    min_closing_speed_mps=2.0, time_to_contact_s=Threshold(enter=3.0, exit=4.0)
+    min_closing_speed_mps=2.0,
+    max_closing_speed_mps=30.0,
+    side_edge_margin=0.02,
+    time_to_contact_s=Threshold(enter=3.0, exit=4.0),
 )
 OBSTACLE = ObstacleRule(
     object_classes=frozenset({ObjectClass.POLE}),
@@ -68,6 +73,36 @@ class TestApproachingVehicle:
 
         assert APPROACHING.assess(obj, Zone.LEFT, RiskLevel.WARNING) is RiskLevel.IGNORE
         assert APPROACHING.assess(obj, Zone.LEFT, RiskLevel.URGENT) is RiskLevel.URGENT
+
+    @pytest.mark.parametrize(
+        ("x_min", "x_max"), [(0.0, 0.3), (0.015, 0.3), (0.7, 1.0), (0.7, 0.99)], ids=str
+    )
+    def test_a_vehicle_cut_by_a_side_of_the_image_is_ignored(
+        self, x_min: float, x_max: float
+    ) -> None:
+        """A car that enters the image grows as more of it appears, which looks like an approach."""
+        obj = replace(
+            tracked(ObjectClass.CAR, 10.0, closing_speed_mps=8.0),
+            box=BoundingBox(x_min=x_min, y_min=0.4, x_max=x_max, y_max=0.7),
+        )
+
+        assert APPROACHING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    def test_a_vehicle_cut_only_by_the_bottom_still_counts(self) -> None:
+        """A car very close in front often fills the bottom of the image."""
+        obj = replace(
+            tracked(ObjectClass.CAR, 4.0, closing_speed_mps=4.0),
+            box=BoundingBox(x_min=0.2, y_min=0.3, x_max=0.8, y_max=1.0),
+        )
+
+        assert APPROACHING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.URGENT
+
+    @pytest.mark.parametrize("speed", [30.1, 52.7])
+    def test_an_impossible_speed_is_ignored(self, speed: float) -> None:
+        """Faster than 108 km/h, on a city pavement, is a measurement error."""
+        obj = tracked(ObjectClass.CAR, 20.0, closing_speed_mps=speed)
+
+        assert APPROACHING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
 
     def test_a_person_is_not_a_vehicle(self) -> None:
         obj = tracked(ObjectClass.PERSON, 4.0, closing_speed_mps=4.0)

@@ -40,7 +40,15 @@ class ZoneSettings(_Settings):
 
 class ApproachingVehicleSettings(_Settings):
     min_closing_speed_mps: float = Field(gt=0)
+    max_closing_speed_mps: float = Field(gt=0)
+    side_edge_margin: float = Field(ge=0, lt=0.5)
     time_to_contact_s: ThresholdSettings
+
+    @model_validator(mode="after")
+    def _speeds_in_order(self) -> Self:
+        if self.max_closing_speed_mps <= self.min_closing_speed_mps:
+            raise ValueError("max_closing_speed_mps must be above min_closing_speed_mps")
+        return self
 
 
 class ObstacleSettings(_Settings):
@@ -185,6 +193,7 @@ class TrackerSettings(_Settings):
     new_object_confidence: float = Field(gt=0, lt=1)
     keep_lost_images: int = Field(ge=1)
     max_match_cost: float = Field(gt=0, lt=1)
+    motion_compensation_width_px: int = Field(ge=32)
 
 
 class SubtitleSettings(_Settings):

@@ -38,12 +38,21 @@ class ApproachingVehicleRule:
 
     min_closing_speed_mps: float
     """Above walking speed: walking towards a parked car also reduces the distance."""
+    max_closing_speed_mps: float
+    """Above this, on a city pavement, the speed is a measurement error."""
+    side_edge_margin: float
+    """A box this close to the left or right side is cut by the image, as a share of its width."""
     time_to_contact_s: Threshold
 
     def assess(self, obj: TrackedObject, zone: Zone, held: RiskLevel) -> RiskLevel:
         if obj.object_class not in VEHICLES:
             return RiskLevel.IGNORE
-        if obj.closing_speed_mps is None or obj.closing_speed_mps < self.min_closing_speed_mps:
+        speed = obj.closing_speed_mps
+        if speed is None or not self.min_closing_speed_mps <= speed <= self.max_closing_speed_mps:
+            return RiskLevel.IGNORE
+        # A vehicle that enters the image from a side grows as more of it appears: its distance
+        # seems to fall fast. The bottom edge is not checked: a car close in front fills it.
+        if obj.box.x_min < self.side_edge_margin or obj.box.x_max > 1 - self.side_edge_margin:
             return RiskLevel.IGNORE
         time_s = obj.time_to_contact_s
         if time_s is None:

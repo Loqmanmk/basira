@@ -38,7 +38,7 @@ class FrameProcessor:
         moments = [self._timer()]
         detections = self._detector.detect(image)
         moments.append(self._timer())
-        followed = self._tracker.update(detections)
+        followed = self._tracker.update(image, detections)
         moments.append(self._timer())
         measured = self._meter.measure(image, [item.detection for item in followed])
         moments.append(self._timer())

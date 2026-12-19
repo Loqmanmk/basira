@@ -29,7 +29,10 @@ def seen(object_class: ObjectClass, center_x: float = 0.5) -> Detection:
 class Street:
     """Lets a test decide what is seen and how far it is, image after image."""
 
-    def __init__(self, correction: DistanceCorrection | None = None) -> None:
+    def __init__(
+        self, correction: DistanceCorrection | None = None, frame_ms: int = FRAME_MS
+    ) -> None:
+        self.frame_ms = frame_ms
         self.detector = FakeDetector()
         self.depth = FakeDepthEstimator()
         self.clock = FakeClock()
@@ -47,7 +50,7 @@ class Street:
         self.detector.detections = list(detections)
         self.depth.distance_m = distance_m
         result = self.processor.process(IMAGE, captured_at_ms=self.clock.time_ms)
-        self.clock.time_ms += FRAME_MS
+        self.clock.time_ms += self.frame_ms
         return result
 
 
@@ -136,3 +139,23 @@ def test_each_object_keeps_its_own_distance() -> None:
         (item.tracked.box.center_x, item.tracked.distance_m) for item in result.objects
     )
     assert [distance for _, distance in distances] == [pytest.approx(2.0), pytest.approx(8.0)]
+
+
+def test_a_speed_is_trusted_only_after_half_a_second() -> None:
+    """Early speeds come from too few measures: on stock videos they made most false alerts."""
+    street = Street()
+
+    results = [street.next_image(12 - 0.8 * i, seen(ObjectClass.CAR, 0.3)) for i in range(12)]
+
+    first_alert = next(result for result in results if result.alert is not None)
+    assert 500 <= first_alert.captured_at_ms <= 700
+
+
+def test_a_fast_phone_still_waits_half_a_second_for_a_speed() -> None:
+    """At 20 images per second, 6 measures take only 250 ms: the time limit must hold too."""
+    street = Street(frame_ms=50)
+
+    results = [street.next_image(12 - 0.4 * i, seen(ObjectClass.CAR, 0.3)) for i in range(24)]
+
+    first_alert = next(result for result in results if result.alert is not None)
+    assert first_alert.captured_at_ms >= 500

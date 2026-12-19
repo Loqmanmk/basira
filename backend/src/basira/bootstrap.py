@@ -32,7 +32,7 @@ from basira.infrastructure.settings import (
 )
 from basira.infrastructure.vision.composite import CompositeDetector
 from basira.infrastructure.vision.depth import DepthAnythingEstimator, load_depth_anything
-from basira.infrastructure.vision.tracker import ByteTracker
+from basira.infrastructure.vision.tracker import BotSortTracker
 from basira.infrastructure.vision.yolo import YoloDetector, load_yolo
 
 
@@ -107,10 +107,11 @@ def build_distance_meter(
 
 def build_tracker(settings: TrackerSettings) -> ObjectTracker:
     """Build a new tracker. It remembers what it saw, so never share it between sessions."""
-    return ByteTracker(
+    return BotSortTracker(
         new_object_confidence=settings.new_object_confidence,
         keep_lost_images=settings.keep_lost_images,
         max_match_cost=settings.max_match_cost,
+        motion_compensation_width_px=settings.motion_compensation_width_px,
     )
 
 
@@ -165,6 +166,8 @@ def _build_rules(settings: RiskSettings) -> list[RiskRule]:
     return [
         ApproachingVehicleRule(
             min_closing_speed_mps=settings.approaching_vehicle.min_closing_speed_mps,
+            max_closing_speed_mps=settings.approaching_vehicle.max_closing_speed_mps,
+            side_edge_margin=settings.approaching_vehicle.side_edge_margin,
             time_to_contact_s=_threshold(settings.approaching_vehicle.time_to_contact_s),
         ),
         ObstacleRule(

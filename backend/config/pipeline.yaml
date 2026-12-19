@@ -11,6 +11,9 @@ tracker:
   keep_lost_images: 30
   # From 0 (same box) to 1 (no overlap). Above this, it is another object.
   max_match_cost: 0.8
+  # The camera movement is measured on a copy of the image about this wide. On 1920-pixel stock
+  # videos: 24 ms at 960 pixels, 11 ms at 320, with the same tracking quality.
+  motion_compensation_width_px: 320
 
 subtitles:
   duration_ms: 2000
