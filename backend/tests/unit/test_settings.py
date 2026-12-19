@@ -91,3 +91,23 @@ def test_an_unsafe_model_entry_is_refused(change: dict[str, object]) -> None:
 
     with pytest.raises(ValidationError):
         ModelSettings.model_validate(entry | change)
+
+
+def test_a_model_trained_here_has_no_address_but_still_a_hash() -> None:
+    model = ModelSettings.model_validate(
+        {"file": "street.pt", "sha256": "a" * 64, "classes": {"pole": "pole"}}
+    )
+
+    assert model.url is None
+
+
+def test_a_downloaded_model_must_say_its_size() -> None:
+    with pytest.raises(ValidationError):
+        ModelSettings.model_validate(
+            {
+                "file": "b.pt",
+                "url": "https://github.com/a/b.pt",
+                "sha256": "a" * 64,
+                "classes": {"person": "person"},
+            }
+        )

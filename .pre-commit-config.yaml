@@ -30,7 +30,7 @@ repos:
         name: mypy
         entry: uv run --directory backend --locked mypy
         language: system
-        files: ^(backend|scripts)/.*\.(py|toml)$
+        files: ^(backend|scripts|training)/.*\.(py|toml)$
         pass_filenames: false
       - id: import-linter
         name: import-linter

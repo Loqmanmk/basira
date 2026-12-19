@@ -64,9 +64,9 @@ select = [
 
 [tool.mypy]
 strict = true
-mypy_path = ["tests/support"]
+mypy_path = ["tests/support", "../training"]
 python_version = "3.11"
-files = ["src", "tests", "../scripts"]
+files = ["src", "tests", "../scripts", "../training"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -83,7 +83,7 @@ include_external_packages = true
 name = "Dependencies point inwards only"
 type = "layers"
 layers = [
-    "basira.cli",
+    "basira.cli | basira.dataset",
     "basira.bootstrap",
     "basira.infrastructure",
     "basira.application",

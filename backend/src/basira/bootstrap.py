@@ -30,6 +30,7 @@ from basira.infrastructure.settings import (
     TrackerSettings,
     ZoneSettings,
 )
+from basira.infrastructure.vision.composite import CompositeDetector
 from basira.infrastructure.vision.depth import DepthAnythingEstimator, load_depth_anything
 from basira.infrastructure.vision.tracker import ByteTracker
 from basira.infrastructure.vision.yolo import YoloDetector, load_yolo
@@ -51,9 +52,17 @@ def build_announcer(settings: RiskSettings, clock: Clock) -> Announcer:
 def build_detector(
     settings: DetectorSettings, catalog: ModelCatalog, models_dir: Path
 ) -> ObjectDetector:
-    model = catalog.models.get(settings.model)
+    names = [settings.model, *settings.extra_models]
+    detectors = [_build_one_detector(name, settings, catalog, models_dir) for name in names]
+    return detectors[0] if len(detectors) == 1 else CompositeDetector(detectors)
+
+
+def _build_one_detector(
+    name: str, settings: DetectorSettings, catalog: ModelCatalog, models_dir: Path
+) -> ObjectDetector:
+    model = catalog.models.get(name)
     if model is None:
-        raise UserError(f"unknown model {settings.model!r}. Known: {sorted(catalog.models)}")
+        raise UserError(f"unknown model {name!r}. Known: {sorted(catalog.models)}")
     return YoloDetector(
         load_yolo(check_model_file(model, models_dir)),
         classes=model.classes,

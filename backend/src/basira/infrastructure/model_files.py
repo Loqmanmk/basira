@@ -25,7 +25,7 @@ def check_model_file(model: ModelFile, models_dir: Path) -> Path:
     with path.open("rb") as file:
         actual = hashlib.file_digest(file, "sha256").hexdigest()
     if actual != model.sha256:
-        raise UserError(f"{path} has a wrong SHA-256. Delete it and download it again.")
+        raise UserError(f"{path} has a wrong SHA-256. Delete it, then download or train it again.")
     return path
 
 
@@ -42,6 +42,8 @@ def download_model(
     if path.exists():
         return check_model_file(model, models_dir)
 
+    if model.url is None or model.size_bytes is None:
+        raise UserError(f"{model.file} is trained here and cannot be downloaded")
     models_dir.mkdir(parents=True, exist_ok=True)
     # The final name appears only after the check, so a wrong file can never be loaded.
     with tempfile.TemporaryDirectory(dir=models_dir) as temporary_dir:

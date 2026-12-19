@@ -78,9 +78,16 @@ class ModelFile(_Settings):
 
     # A plain file name: a path could write outside the models folder.
     file: str = Field(pattern=r"^[A-Za-z0-9_-]+\.(pt|safetensors|json)$")
-    url: str = Field(pattern=_TRUSTED_URL)
-    size_bytes: int = Field(gt=0)
+    url: str | None = Field(default=None, pattern=_TRUSTED_URL)
+    """None for a model trained here: it is never downloaded, but its hash is still checked."""
+    size_bytes: int | None = Field(default=None, gt=0)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _download_has_a_size(self) -> Self:
+        if (self.url is None) != (self.size_bytes is None):
+            raise ValueError("a file to download needs both url and size_bytes")
+        return self
 
 
 class ModelSettings(ModelFile):
@@ -104,6 +111,8 @@ class DetectorSettings(_Settings):
     image_size_px: Annotated[int, Field(ge=32, multiple_of=32)]
     """The model works on blocks of 32 pixels."""
     min_confidence: float = Field(gt=0, lt=1)
+    extra_models: list[str] = Field(default_factory=list)
+    """Models joined to the main one, like our model of poles, stairs and crosswalks."""
 
 
 class DepthSettings(_Settings):
