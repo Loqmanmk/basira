@@ -3,12 +3,19 @@
 import argparse
 import logging
 import re
+import secrets
+import socket
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from statistics import fmean
 
+import segno
+import uvicorn
+
 from basira.application.analyze_video import AnalysisReport, VideoClock, analyze_video
 from basira.application.errors import UserError
+from basira.application.process_frame import FrameProcessor
 from basira.application.sampling import sample
 from basira.bootstrap import (
     build_clip_measurer,
@@ -18,6 +25,7 @@ from basira.bootstrap import (
     build_tracker,
 )
 from basira.domain.calibration import DistanceCorrection, Measure, fit_correction
+from basira.infrastructure.clock import SystemClock
 from basira.infrastructure.settings import (
     DepthSettings,
     DistanceGoalSettings,
@@ -28,12 +36,14 @@ from basira.infrastructure.settings import (
     load_pipeline_settings,
     load_profile,
     load_risk_settings,
+    load_server_settings,
     save_phone,
 )
 from basira.infrastructure.video.phrases import phrase_of
 from basira.infrastructure.video.reader import VideoReader
 from basira.infrastructure.video.subtitles import Subtitles
 from basira.infrastructure.video.writer import AnnotatedVideoWriter
+from basira.infrastructure.web.app import create_app
 
 _BACKEND_DIR = Path(__file__).parents[2]
 _CONFIG_DIR = _BACKEND_DIR / "config"
@@ -76,7 +86,12 @@ def _parser() -> argparse.ArgumentParser:
     for command in (calibrate, check):
         command.add_argument("folder", type=Path, help="clips named by distance, like 1.5m.mp4")
         command.add_argument("--phone", required=True, help="a short name, like pixel-8")
-    for command in (analyze, calibrate, check):
+    serve = commands.add_parser("serve", help="start the live server for the phone")
+    serve.add_argument("--phone", help="correct the distances for this phone")
+    serve.add_argument("--cert", type=Path, help="HTTPS certificate, needed to open to the Wi-Fi")
+    serve.add_argument("--key", type=Path, help="private key of the certificate")
+    serve.set_defaults(run=_serve)
+    for command in (analyze, calibrate, check, serve):
         command.add_argument("--profile", choices=["gpu", "cpu"], default="gpu")
     return parser
 
@@ -141,6 +156,97 @@ def _log_report(report: AnalysisReport, output: Path, *, with_distance: bool) ->
         len(report.alerts),
         output,
     )
+
+
+def _serve(arguments: argparse.Namespace) -> None:
+    if (arguments.cert is None) != (arguments.key is None):
+        raise UserError("give both --cert and --key, or neither")
+    https = arguments.cert is not None
+    for path in (arguments.cert, arguments.key):
+        if path is not None and not path.is_file():
+            raise UserError(f"file not found: {path}")
+
+    settings = load_server_settings(_CONFIG_DIR / "server.yaml")
+    profile = load_profile(_CONFIG_DIR / f"{arguments.profile}.yaml")
+    catalog = load_model_catalog(_CONFIG_DIR / "models.yaml")
+    correction = (
+        None if arguments.phone is None else _load_correction(arguments.phone, profile.depth)
+    )
+    risk = load_risk_settings(_CONFIG_DIR / "risk.yaml")
+    distance = load_distance_settings(_CONFIG_DIR / "distance.yaml")
+    pipeline = load_pipeline_settings(_CONFIG_DIR / "pipeline.yaml")
+
+    # The models are loaded once and shared. Each session gets its own memory of objects.
+    detector = build_detector(profile.detector, catalog, _MODELS_DIR)
+    estimator = build_depth_estimator(profile.depth, catalog, _MODELS_DIR)
+
+    def new_processor() -> FrameProcessor:
+        return build_frame_processor(
+            detector=detector,
+            tracker=build_tracker(pipeline.tracker),
+            estimator=estimator,
+            risk=risk,
+            distance=distance,
+            correction=correction,
+            clock=SystemClock(),
+        )
+
+    # Without HTTPS the video would travel unencrypted, so the server stays on this laptop.
+    host = "0.0.0.0" if https else "127.0.0.1"  # noqa: S104  # all addresses only with HTTPS
+    address = _local_network_address() if https else "127.0.0.1"
+    scheme = "https" if https else "http"
+    origin = f"{scheme}://{address}:{settings.port}"
+    token = secrets.token_urlsafe(32)
+    app = create_app(
+        settings,
+        token=token,
+        allowed_origins={origin},
+        new_processor=new_processor,
+        distances_calibrated=correction is not None,
+        clock=SystemClock(),
+    )
+    if not https:
+        _logger.warning("no certificate: only this laptop can connect. See docs/threat-model.md")
+    if correction is None:
+        _logger.warning("no --phone: the phone will not say distances")
+    _show_pairing(f"{origin}/#token={token}")
+    uvicorn.Server(
+        uvicorn.Config(
+            app,
+            host=host,
+            port=settings.port,
+            ssl_certfile=str(arguments.cert) if https else None,
+            ssl_keyfile=str(arguments.key) if https else None,
+            ws_max_size=settings.frames.max_bytes + 1024,
+            server_header=False,
+            proxy_headers=False,
+            access_log=False,
+            log_level="warning",
+            timeout_graceful_shutdown=3,
+        )
+    ).run()
+
+
+def _show_pairing(address: str) -> None:
+    """Show the address on screen only, never in the logs: it contains the pairing code."""
+    qr_code = segno.make(address, error="m")
+    qr_code.terminal(out=sys.stdout, compact=True)
+    sys.stdout.write(f"\nScan the code with the phone, or open: {address}\n\n")
+    sys.stdout.flush()
+
+
+def _local_network_address() -> str:
+    """The address of this laptop on the Wi-Fi.
+
+    Connecting a UDP socket sends nothing: it only asks Windows which network it would use.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))  # an address reserved for documentation
+            address: str = probe.getsockname()[0]
+        except OSError as error:
+            raise UserError("no network found. Connect the laptop to the Wi-Fi first") from error
+    return address
 
 
 def _calibrate(arguments: argparse.Namespace) -> None:

@@ -1,0 +1,19 @@
+# The live server. Starting values: tune them in phase 8 with the real phone.
+
+port: 8443
+# One phone at a time, so the GPU serves the person who is walking.
+max_sessions: 1
+# Connections that have not given the pairing code yet. More are refused at once.
+max_waiting_connections: 4
+hello_timeout_ms: 5000
+# Without any message from the phone for this long, the session is closed.
+idle_timeout_ms: 10000
+# The phone sends one image and waits for the answer, so more than this is abuse.
+max_messages_per_second: 15
+# Sent when nothing else was sent for this long, so the phone knows the laptop is alive.
+heartbeat_ms: 500
+
+frames:
+  max_bytes: 1048576
+  max_pixels: 2073600
+  max_side_px: 1920

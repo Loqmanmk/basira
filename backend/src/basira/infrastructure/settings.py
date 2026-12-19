@@ -197,6 +197,27 @@ class PipelineSettings(_Settings):
     subtitles: SubtitleSettings
 
 
+class FrameLimitSettings(_Settings):
+    max_bytes: int = Field(gt=0)
+    max_pixels: int = Field(gt=0)
+    max_side_px: int = Field(gt=0)
+
+
+class ServerSettings(_Settings):
+    port: int = Field(ge=1, le=65535)
+    max_sessions: int = Field(ge=1)
+    max_waiting_connections: int = Field(ge=1)
+    hello_timeout_ms: int = Field(gt=0)
+    idle_timeout_ms: int = Field(gt=0)
+    max_messages_per_second: int = Field(ge=1)
+    heartbeat_ms: int = Field(gt=0)
+    frames: FrameLimitSettings
+
+
+def load_server_settings(path: Path) -> ServerSettings:
+    return ServerSettings.model_validate(_read_yaml(path))
+
+
 def load_pipeline_settings(path: Path) -> PipelineSettings:
     return PipelineSettings.model_validate(_read_yaml(path))
 
