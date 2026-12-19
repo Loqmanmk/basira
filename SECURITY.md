@@ -4,7 +4,7 @@ Basira is a student prototype. Only the latest version of the `main` branch is m
 
 ## Reporting a problem
 
-Please do not open a public issue for a security problem. Use **Report a vulnerability** in the *Security* tab of this repository on GitHub, so the report stays private. Include what you did, what happened, and the version (commit) you used.
+Please do not open a public issue for a security problem. Use **Report a vulnerability** on the *Advisories* page of the *Security* tab of this repository on GitHub, so the report stays private. Include what you did, what happened, and the version (commit) you used.
 
 ## What matters most
 

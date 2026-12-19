@@ -53,11 +53,14 @@ The result is a copy of your video, so it is as private as the original. Git ign
 
 ## Start the live server
 
+Build the phone app once, then start the server. The laptop serves the app itself.
+
 ```bash
+npm --prefix frontend run build
 uv run --project backend basira serve --phone my-phone
 ```
 
-It shows a QR code with a pairing code that changes at each start. Without `--cert` and `--key`, only this laptop can connect. The phone needs HTTPS, which phase 8 sets up. The protections are in [docs/threat-model.md](docs/threat-model.md).
+It shows a QR code with a pairing code that changes at each start. Without `--cert` and `--key`, only this laptop can connect. The phone needs HTTPS, which phase 8 sets up. The app's screens, voice and gestures are described in [docs/ux.md](docs/ux.md). The protections are in [docs/threat-model.md](docs/threat-model.md).
 
 ## Correct the distances for a phone
 

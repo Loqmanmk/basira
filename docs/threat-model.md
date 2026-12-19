@@ -15,9 +15,11 @@ Date: 2026-12-19, phase 6. The server runs on the laptop. The phone sends camera
 | A huge or malicious image | Size checked before anything else, then the JPEG signature, then the dimensions from the header. Full decoding comes last. | `TestLimits`, `test_damaged_jpegs_only_give_an_image_or_a_clean_refusal` (500 damaged files) |
 | The server is flooded | One phone at a time, 4 connections waiting for their code, 15 messages per second, a message size limit in the server itself, closing after 5 s without code or 10 s of silence | `test_a_flood_of_messages_closes_the_session`, `test_a_second_phone_is_refused_while_the_first_works`, `test_a_silent_phone_is_disconnected` |
 | A private image is saved by accident | Images stay in memory. Nothing writes them. | `test_no_image_is_ever_written_to_disk` |
-| The AI stops and the phone does not know | Any model error closes the session with a reason. The phone must then say that assistance is paused (phase 7). | `test_a_failing_model_closes_the_session_so_the_phone_can_say_it` |
+| The AI stops and the phone does not know | Any model error closes the session with a reason. The phone says that assistance is paused within 1.5 s of silence, and gives the reason when the laptop sends one. | `test_a_failing_model_closes_the_session_so_the_phone_can_say_it` |
 | An infected model file | Only files listed with their SHA-256 are loaded, with the safe loading of Ultralytics, or in `safetensors` format. | `test_check_refuses_a_changed_file`, `test_ultralytics_is_offline_and_loads_safely` |
 | A library sends data away | Ultralytics and Hugging Face are set offline, without telemetry, before they are imported. No network connection was seen during analysis and training. | `test_ultralytics_is_offline_and_loads_safely`, `test_hugging_face_is_offline_and_sends_nothing` |
+| A page that runs someone else's code | The laptop serves the phone app itself, with a strict Content Security Policy: only its own scripts, styles and fonts, no inline script, no other website, no framing. Only the camera is allowed, and the page is never cached. | `test_every_answer_carries_the_browser_protections`, `test_files_outside_the_page_folder_are_never_served` |
+| A message from the laptop is changed or broken | The phone validates every message against a strict schema. An invalid one ends the connection, and the phone says that assistance is paused. | `tests/protocol.test.ts`, `an invalid message ends the connection` |
 | A vulnerable dependency | Lock files, Dependabot, `pip-audit` and `npm audit` in CI | CI |
 | A secret pushed to GitHub | `gitleaks` before each commit and in CI, on the whole history | CI |
 
@@ -30,8 +32,9 @@ Date: 2026-12-19, phase 6. The server runs on the laptop. The phone sends camera
 
 - **Anyone who sees the laptop screen can pair** while the QR code is shown. Show it only to the phone.
 - **The code is valid until the server stops.** Someone who copied it can connect when the phone is not connected. Restart the server to get a new code.
-- **The address with the code may stay in the phone's browser history.** Phase 7 must remove it from the address bar after reading it.
+- **The address with the code stays in the history for a moment.** The app removes it from the address bar as soon as it reads it (`is read from the part after #, then removed`). Checked in a browser: after loading, the address is only `/`.
 - **The certificate authority made by `mkcert` (phase 8)** can create certificates trusted by the phone. Its private key must never leave the laptop, and the authority must be removed from the phone at the end of the project.
-- **No protection against Wi-Fi jamming or a stolen laptop.** If the connection breaks, the phone must say so within 2 seconds (phase 7).
+- **No protection against Wi-Fi jamming or a stolen laptop.** If the connection breaks, the phone says so after 1.5 s of silence, then tries again every 2 s.
+- **The settings are kept in the phone's browser storage.** They hold no personal data: voice speed, vibration, and whether the welcome was heard.
 - **`pip-audit` cannot check the GPU build of PyTorch**, because it is not on PyPI.
 - **Not tested with the real phone.** That is phase 8.
