@@ -1,0 +1,151 @@
+import { describe, expect, test, vi } from "vitest";
+
+import { loadSettings, saveSettings, DEFAULT_SETTINGS } from "../src/features/settings/settings";
+import { readPairingCode, socketAddress } from "../src/services/pairing";
+import { openConnection } from "../src/services/socket";
+
+describe("the pairing code", () => {
+  const code = "A".repeat(43);
+
+  test("is read from the part after #, then removed from the address bar", () => {
+    const replaceState = vi.fn();
+
+    const found = readPairingCode(
+      { hash: `#token=${code}`, pathname: "/", search: "" },
+      { replaceState },
+    );
+
+    expect(found).toBe(code);
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/");
+  });
+
+  test.each([
+    ["nothing", ""],
+    ["too short", "#token=abc"],
+    ["strange characters", `#token=${"A".repeat(40)}<script>`],
+  ])("%s gives no code", (_, hash) => {
+    expect(readPairingCode({ hash, pathname: "/", search: "" }, { replaceState: vi.fn() })).toBe(
+      null,
+    );
+  });
+
+  test("the socket address follows the page: secure page, secure socket", () => {
+    expect(socketAddress({ protocol: "https:", host: "192.168.1.20:8443" })).toBe(
+      "wss://192.168.1.20:8443/ws",
+    );
+    expect(socketAddress({ protocol: "http:", host: "127.0.0.1:8443" })).toBe(
+      "ws://127.0.0.1:8443/ws",
+    );
+  });
+});
+
+class FakeSocket {
+  static last: FakeSocket | null = null;
+  binaryType = "blob";
+  sent: (string | ArrayBuffer)[] = [];
+  closedWith: number | null = null;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
+
+  constructor(readonly url: string) {
+    FakeSocket.last = this;
+  }
+
+  send(data: string | ArrayBuffer): void {
+    this.sent.push(data);
+  }
+
+  close(code?: number): void {
+    this.closedWith = code ?? 1000;
+  }
+}
+
+describe("the connection to the laptop", () => {
+  function open() {
+    const onMessage = vi.fn();
+    const onClosed = vi.fn();
+    const connection = openConnection(
+      "wss://laptop/ws",
+      "secret-code",
+      { onMessage, onClosed },
+      FakeSocket,
+    );
+    const socket = FakeSocket.last;
+    if (socket === null) {
+      throw new Error("no socket");
+    }
+    return { connection, socket, onMessage, onClosed };
+  }
+
+  test("the code is the first message, never in the address", () => {
+    const { socket } = open();
+
+    socket.onopen?.();
+
+    expect(socket.url).toBe("wss://laptop/ws");
+    expect(socket.binaryType).toBe("arraybuffer");
+    expect(JSON.parse(socket.sent[0] as string)).toEqual({
+      type: "hello",
+      version: 1,
+      token: "secret-code",
+    });
+  });
+
+  test("valid messages are passed on", () => {
+    const { socket, onMessage } = open();
+
+    socket.onmessage?.({ data: '{"type":"heartbeat","version":1}' });
+
+    expect(onMessage).toHaveBeenCalledWith({ type: "heartbeat" });
+  });
+
+  test("an invalid message ends the connection: never silently ignored", () => {
+    const { socket, onMessage, onClosed } = open();
+
+    socket.onmessage?.({ data: '{"type":"result","version":9}' });
+
+    expect(onMessage).not.toHaveBeenCalled();
+    expect(socket.closedWith).toBe(1003);
+    expect(onClosed).toHaveBeenCalledWith(1003);
+  });
+
+  test("a close from the laptop is passed on once, with its code", () => {
+    const { socket, onClosed } = open();
+
+    socket.onclose?.({ code: 4409 });
+    socket.onclose?.({ code: 4409 });
+
+    expect(onClosed).toHaveBeenCalledTimes(1);
+    expect(onClosed).toHaveBeenCalledWith(4409);
+  });
+
+  test("closing from the phone does not report it back", () => {
+    const { connection, socket, onClosed } = open();
+
+    connection.close();
+    socket.onclose?.({ code: 1000 });
+
+    expect(onClosed).not.toHaveBeenCalled();
+  });
+});
+
+describe("settings", () => {
+  test("are kept on the phone and read back", () => {
+    const storage = new Map<string, string>();
+    const store = {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    };
+
+    saveSettings(store, { voiceRate: "fast", vibration: false, welcomed: true });
+
+    expect(loadSettings(store)).toEqual({ voiceRate: "fast", vibration: false, welcomed: true });
+  });
+
+  test("anything strange gives the defaults", () => {
+    const store = { getItem: () => '{"voiceRate":"turbo"}', setItem: vi.fn() };
+
+    expect(loadSettings(store)).toEqual(DEFAULT_SETTINGS);
+  });
+});

@@ -1,0 +1,234 @@
+.screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: max(1rem, env(safe-area-inset-top)) 1.25rem max(1rem, env(safe-area-inset-bottom));
+}
+
+.screen__title {
+  margin: 0;
+  color: var(--mist);
+  font-size: var(--text-hint);
+  font-weight: 400;
+}
+
+/* The whole middle of the screen is one button. */
+.screen__tap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  width: 100%;
+  margin: 0;
+  padding: 1rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.say {
+  max-width: 22ch;
+  margin: 0;
+  font-size: var(--text-say);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  max-width: 28ch;
+  margin: 0;
+  color: var(--mist);
+  font-size: var(--text-hint);
+  text-align: center;
+}
+
+.screen__foot {
+  display: flex;
+  justify-content: center;
+  gap: 1.5rem;
+  min-height: 3rem;
+}
+
+.link {
+  min-height: 3rem;
+  min-width: 3rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--moon);
+  font: inherit;
+  font-size: var(--text-hint);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+/* One disc, four shapes: the state is seen before any word is read. */
+.disc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--disc-size);
+  height: var(--disc-size);
+  padding: 1rem;
+  border-radius: 50%;
+  font-size: var(--text-disc);
+  font-weight: 700;
+  line-height: 1.05;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.disc--ring {
+  border: var(--ring-width) solid var(--saffron);
+  color: var(--saffron);
+}
+
+.disc--full {
+  background: var(--saffron);
+  color: var(--night);
+  box-shadow: 0 0 0 0.7rem var(--saffron-soft);
+  animation: breathe 3.2s ease-in-out infinite;
+}
+
+.disc--broken {
+  border: var(--ring-width) dashed var(--coral);
+  color: var(--coral);
+}
+
+.disc--square {
+  border-radius: 18%;
+  background: var(--rose);
+  color: var(--night);
+  font-size: calc(var(--text-disc) * 0.72);
+}
+
+/* The ring fills while the finger is held: --progress goes from 0 to 1. */
+.disc--filling {
+  background: conic-gradient(
+    var(--saffron) calc(var(--progress, 0) * 360deg),
+    var(--saffron-soft) 0
+  );
+  color: var(--night);
+}
+
+.disc--filling > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 78%;
+  height: 78%;
+  border-radius: 50%;
+  background: var(--saffron);
+}
+
+@keyframes breathe {
+  50% {
+    box-shadow: 0 0 0 1.1rem var(--saffron-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disc--full {
+    animation: none;
+  }
+}
+
+/* Settings: large targets, readable by TalkBack. */
+.choices {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend,
+.setting {
+  margin-bottom: 0.75rem;
+  font-size: var(--text-say);
+  font-weight: 700;
+}
+
+.choice {
+  flex: 1;
+  position: relative;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.choice span {
+  display: block;
+  min-height: 3.5rem;
+  padding: 0.9rem 0.25rem;
+  border: 0.15rem solid var(--moon);
+  border-radius: 0.9rem;
+  font-size: var(--text-hint);
+  font-weight: 700;
+  text-align: center;
+}
+
+.choice input:checked + span {
+  background: var(--saffron);
+  border-color: var(--saffron);
+  color: var(--night);
+}
+
+.choice input:focus-visible + span {
+  outline: var(--focus);
+  outline-offset: 0.2rem;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  flex: 1;
+  padding-top: 1.5rem;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.5rem;
+  padding: 0 1rem;
+  border: 0.15rem solid var(--moon);
+  border-radius: 0.9rem;
+  background: none;
+  color: var(--moon);
+  font: inherit;
+  font-size: var(--text-say);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toggle[aria-checked="true"] .toggle__state {
+  padding: 0.1rem 0.6rem;
+  border-radius: 0.4rem;
+  background: var(--saffron);
+  color: var(--night);
+}
+
+.wide {
+  min-height: 4rem;
+  border: 0.15rem solid var(--moon);
+  border-radius: 1.2rem;
+  background: none;
+  color: var(--moon);
+  font: inherit;
+  font-size: var(--text-say);
+  font-weight: 700;
+  cursor: pointer;
+}

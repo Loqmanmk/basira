@@ -1,0 +1,298 @@
+/**
+ * Drives one walk: camera, connection, voice, sounds and vibration, following the session states.
+ * It talks to the outside world only through small ports, so it is tested without a phone.
+ */
+import { errors, spoken } from "../../i18n/fr";
+import { encodeFrame, type Alert, type ServerMessage } from "../../services/protocol";
+import { phraseOf } from "../alerts/phrases";
+import type { Urgency, VoiceQueue } from "../alerts/voiceQueue";
+import { ConditionReporter, cameraDownAngleDeg, lightOf } from "../camera/checks";
+import { initialState, reduce, type SessionEvent, type SessionState } from "./machine";
+
+/** The laptop answers every image, and sends a heartbeat when idle: silence means trouble. */
+const SILENCE_MS = 1500;
+const RETRY_MS = 2000;
+const WATCH_EVERY_MS = 250;
+/** Above this, the camera mostly sees the ground. To tune with the real phone in phase 8. */
+const MAX_CAMERA_DOWN_DEG = 35;
+const CHECK_CONFIRM_MS = 2000;
+const CHECK_REPEAT_MS = 30_000;
+
+export interface Capture {
+  readonly jpeg: Uint8Array;
+  /** A small copy of the image, as red, green, blue, alpha values. */
+  readonly rgba: Uint8ClampedArray;
+}
+
+export interface CameraPort {
+  start(): Promise<"ok" | "refused" | "unavailable">;
+  capture(): Promise<Capture | null>;
+  stop(): void;
+}
+
+export interface ConnectionHandlers {
+  onMessage(message: ServerMessage): void;
+  onClosed(code: number): void;
+}
+
+export interface ConnectionPort {
+  send(frame: ArrayBuffer): void;
+  close(): void;
+}
+
+export interface FeedbackPort {
+  cue(kind: "start" | "stop" | "lost" | "back"): void;
+  alert(alert: Alert): void;
+}
+
+export interface AssistantDeps {
+  readonly token: string | null;
+  readonly camera: CameraPort;
+  readonly connect: (handlers: ConnectionHandlers) => ConnectionPort;
+  readonly voice: VoiceQueue;
+  readonly feedback: FeedbackPort;
+  readonly gravity: () => { x: number; y: number; z: number } | null;
+  readonly onChange: (state: SessionState) => void;
+}
+
+const URGENCY: Record<Alert["level"], Urgency> = {
+  urgent: "interrupt",
+  warning: "wait",
+  information: "ifQuiet",
+};
+
+export class Assistant {
+  private state: SessionState;
+  private connection: ConnectionPort | null = null;
+  /** Each connection gets a number: callbacks from an older one are ignored. */
+  private generation = 0;
+  private lastMessageAt = 0;
+  private frameId = 0;
+  private watch: ReturnType<typeof setInterval> | null = null;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private readonly dark = new ConditionReporter({
+    confirmMs: CHECK_CONFIRM_MS,
+    repeatMs: CHECK_REPEAT_MS,
+  });
+  private readonly covered = new ConditionReporter({
+    confirmMs: CHECK_CONFIRM_MS,
+    repeatMs: CHECK_REPEAT_MS,
+  });
+  private readonly tilted = new ConditionReporter({
+    confirmMs: CHECK_CONFIRM_MS,
+    repeatMs: CHECK_REPEAT_MS,
+  });
+
+  constructor(private readonly deps: AssistantDeps) {
+    this.state = initialState(deps.token !== null);
+  }
+
+  get current(): SessionState {
+    return this.state;
+  }
+
+  start(): void {
+    this.dispatch({ type: "start" });
+  }
+
+  stop(): void {
+    this.dispatch({ type: "stop" });
+  }
+
+  /** One touch tells the state, without looking. */
+  tap(): void {
+    if (this.state.kind === "active") {
+      this.deps.voice.say(spoken.allGood, "interrupt");
+    } else if (this.state.kind === "reconnecting") {
+      this.deps.voice.say(spoken.lost, "interrupt");
+    }
+  }
+
+  private dispatch(event: SessionEvent): void {
+    const before = this.state;
+    this.state = reduce(before, event);
+    if (this.state.kind !== before.kind || this.state.kind === "error") {
+      this.enter(before);
+    }
+    this.deps.onChange(this.state);
+  }
+
+  private enter(before: SessionState): void {
+    const state = this.state;
+    switch (state.kind) {
+      case "requestingCamera":
+        void this.openCamera();
+        return;
+      case "connecting":
+        this.deps.voice.say(spoken.connecting, "interrupt");
+        this.openConnection();
+        return;
+      case "active":
+        this.deps.voice.say(spoken.active, "interrupt");
+        this.deps.feedback.cue(before.kind === "reconnecting" ? "back" : "start");
+        this.lastMessageAt = Date.now();
+        this.startWatch();
+        void this.sendNextImage();
+        return;
+      case "reconnecting":
+        this.dropConnection();
+        this.stopWatch();
+        this.deps.voice.say(spoken.lost, "interrupt");
+        this.deps.feedback.cue("lost");
+        this.scheduleRetry();
+        return;
+      case "error":
+        this.dropConnection();
+        this.stopWatch();
+        this.deps.camera.stop();
+        this.deps.voice.say(errors[state.reason].spoken, "interrupt");
+        return;
+      case "idle":
+        this.dropConnection();
+        this.stopWatch();
+        this.deps.camera.stop();
+        this.deps.voice.silence();
+        this.deps.voice.say(spoken.stopped, "interrupt");
+        this.deps.feedback.cue("stop");
+        return;
+    }
+  }
+
+  private async openCamera(): Promise<void> {
+    const answer = await this.deps.camera.start();
+    if (this.state.kind !== "requestingCamera") {
+      return;
+    }
+    if (answer === "ok") {
+      this.dispatch({ type: "cameraReady" });
+    } else {
+      this.dispatch({ type: answer === "refused" ? "cameraRefused" : "cameraUnavailable" });
+    }
+  }
+
+  private openConnection(): void {
+    this.dropConnection();
+    this.generation += 1;
+    const generation = this.generation;
+    this.connection = this.deps.connect({
+      onMessage: (message) => {
+        if (generation === this.generation) {
+          this.received(message);
+        }
+      },
+      onClosed: (code) => {
+        if (generation === this.generation) {
+          this.connection = null;
+          this.dispatch({ type: "closed", code });
+          if (this.state.kind === "reconnecting") {
+            this.scheduleRetry();
+          }
+        }
+      },
+    });
+  }
+
+  private dropConnection(): void {
+    this.clearRetry();
+    this.generation += 1;
+    const connection = this.connection;
+    this.connection = null;
+    connection?.close();
+  }
+
+  private received(message: ServerMessage): void {
+    this.lastMessageAt = Date.now();
+    if (message.type === "ready") {
+      this.dispatch({ type: "connected", distancesCalibrated: message.distancesCalibrated });
+    } else if (message.type === "result" && this.state.kind === "active") {
+      if (message.alert !== null) {
+        this.announce(message.alert);
+      }
+      void this.sendNextImage();
+    }
+  }
+
+  private announce(alert: Alert): void {
+    if (this.state.kind !== "active") {
+      return;
+    }
+    const withDistance = this.state.distancesCalibrated;
+    this.deps.feedback.alert(alert);
+    this.deps.voice.say(phraseOf(alert, { withDistance }), URGENCY[alert.level]);
+  }
+
+  /** One image at a time: the next one leaves only after the answer, so nothing waits in line. */
+  private async sendNextImage(): Promise<void> {
+    const connection = this.connection;
+    if (this.state.kind !== "active" || connection === null) {
+      return;
+    }
+    const capture = await this.deps.camera.capture();
+    // While the camera worked, the person may have stopped, or the connection may have changed:
+    // an image taken for an old connection is dropped, so only one image is ever in flight.
+    if (capture === null || !this.isActive() || connection !== this.openedConnection()) {
+      return;
+    }
+    this.checkPhone(capture);
+    this.frameId = (this.frameId + 1) % 2 ** 32;
+    connection.send(encodeFrame(this.frameId, capture.jpeg));
+  }
+
+  /** Read through methods: the state and the connection can change while an `await` waits. */
+  private isActive(): boolean {
+    return this.state.kind === "active";
+  }
+
+  private openedConnection(): ConnectionPort | null {
+    return this.connection;
+  }
+
+  private checkPhone(capture: Capture): void {
+    const now = Date.now();
+    const light = lightOf(capture.rgba);
+    const gravity = this.deps.gravity();
+    const angle = gravity === null ? null : cameraDownAngleDeg(gravity);
+    if (this.covered.update(light === "covered", now)) {
+      this.deps.voice.say(spoken.covered, "wait");
+    }
+    if (this.dark.update(light === "dark", now)) {
+      this.deps.voice.say(spoken.dark, "wait");
+    }
+    if (this.tilted.update(angle !== null && angle > MAX_CAMERA_DOWN_DEG, now)) {
+      this.deps.voice.say(spoken.tilt, "wait");
+    }
+  }
+
+  private startWatch(): void {
+    this.stopWatch();
+    this.watch = setInterval(() => {
+      if (this.state.kind === "active" && Date.now() - this.lastMessageAt >= SILENCE_MS) {
+        this.dispatch({ type: "silence" });
+      }
+    }, WATCH_EVERY_MS);
+  }
+
+  private stopWatch(): void {
+    if (this.watch !== null) {
+      clearInterval(this.watch);
+      this.watch = null;
+    }
+  }
+
+  private scheduleRetry(): void {
+    this.clearRetry();
+    this.retry = setTimeout(() => {
+      this.retry = null;
+      if (this.state.kind === "reconnecting") {
+        this.openConnection();
+      }
+    }, RETRY_MS);
+  }
+
+  private clearRetry(): void {
+    if (this.retry !== null) {
+      clearTimeout(this.retry);
+      this.retry = null;
+    }
+  }
+}

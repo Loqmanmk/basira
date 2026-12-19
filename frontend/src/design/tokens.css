@@ -1,0 +1,53 @@
+/*
+ * Basira design tokens: night indigo and saffron. Every text pair measured at 8.5:1 or more
+ * (see docs/ux.md, section 8). Atkinson Hyperlegible Next is served with the app, never from the web.
+ */
+@import "@fontsource/atkinson-hyperlegible-next/400.css";
+@import "@fontsource/atkinson-hyperlegible-next/700.css";
+
+:root {
+  --night: #121738;
+  --moon: #f7f3ff;
+  --saffron: #ffc145;
+  --saffron-soft: rgb(255 193 69 / 22%);
+  --mist: #b9bee6;
+  --coral: #ff9b85;
+  --rose: #ffd2c9;
+
+  --type: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --text-hint: clamp(1.05rem, 4.2vmin, 1.4rem);
+  --text-say: clamp(1.3rem, 5.6vmin, 2rem);
+  --text-disc: clamp(1.9rem, 9vmin, 3.6rem);
+
+  --disc-size: clamp(11rem, 62vmin, 21rem);
+  --ring-width: clamp(0.6rem, 2.6vmin, 1rem);
+  --focus: 0.25rem solid var(--moon);
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--night);
+  color: var(--moon);
+  font-family: var(--type);
+  line-height: 1.4;
+  /* No grey flash or text selection when the whole screen is touched. */
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+:focus-visible {
+  outline: var(--focus);
+  outline-offset: 0.25rem;
+}

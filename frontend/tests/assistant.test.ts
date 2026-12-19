@@ -1,0 +1,348 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { phraseOf } from "../src/features/alerts/phrases";
+import { VoiceQueue, type Speaker } from "../src/features/alerts/voiceQueue";
+import {
+  Assistant,
+  type CameraPort,
+  type Capture,
+  type ConnectionHandlers,
+  type FeedbackPort,
+} from "../src/features/session/assistant";
+import type { SessionState } from "../src/features/session/machine";
+import type { Alert, ServerMessage } from "../src/services/protocol";
+
+class InstantSpeaker implements Speaker {
+  spoken: string[] = [];
+  speak(text: string, onEnd: () => void): void {
+    this.spoken.push(text);
+    queueMicrotask(onEnd);
+  }
+  cancel(): void {
+    // Nothing is playing for long in this fake.
+  }
+}
+
+const NORMAL_LIGHT = new Uint8ClampedArray([30, 30, 30, 255, 200, 200, 200, 255]);
+const DARK_LIGHT = new Uint8ClampedArray([30, 30, 30, 255, 40, 40, 40, 255]);
+
+class FakeCamera implements CameraPort {
+  answer: "ok" | "refused" | "unavailable" = "ok";
+  light = NORMAL_LIGHT;
+  started = 0;
+  stopped = 0;
+  async start() {
+    this.started += 1;
+    return Promise.resolve(this.answer);
+  }
+  async capture(): Promise<Capture | null> {
+    return Promise.resolve({ jpeg: new Uint8Array([0xff, 0xd8, 0xff]), rgba: this.light });
+  }
+  stop(): void {
+    this.stopped += 1;
+  }
+}
+
+class FakeLaptop {
+  handlers: ConnectionHandlers | null = null;
+  opened = 0;
+  closed = 0;
+  frames: ArrayBuffer[] = [];
+  /** The number of the connection each image was sent on. */
+  sentOn: number[] = [];
+
+  connect = (handlers: ConnectionHandlers) => {
+    this.opened += 1;
+    const connection = this.opened;
+    this.handlers = handlers;
+    return {
+      send: (frame: ArrayBuffer) => {
+        this.frames.push(frame);
+        this.sentOn.push(connection);
+      },
+      close: () => {
+        this.closed += 1;
+      },
+    };
+  };
+
+  says(message: ServerMessage): void {
+    this.handlers?.onMessage(message);
+  }
+
+  closes(code: number): void {
+    this.handlers?.onClosed(code);
+  }
+}
+
+class FakeFeedback implements FeedbackPort {
+  cues: string[] = [];
+  alerts: string[] = [];
+  cue(kind: "start" | "stop" | "lost" | "back"): void {
+    this.cues.push(kind);
+  }
+  alert(alert: Alert): void {
+    this.alerts.push(`${alert.level}:${alert.zone}`);
+  }
+}
+
+async function settle(): Promise<void> {
+  for (let round = 0; round < 10; round += 1) {
+    await Promise.resolve();
+  }
+}
+
+function setup(token: string | null = "code") {
+  const speaker = new InstantSpeaker();
+  const camera = new FakeCamera();
+  const laptop = new FakeLaptop();
+  const feedback = new FakeFeedback();
+  const states: SessionState[] = [];
+  let gravity: { x: number; y: number; z: number } | null = { x: 0, y: 9.81, z: 0 };
+  const assistant = new Assistant({
+    token,
+    camera,
+    connect: laptop.connect,
+    voice: new VoiceQueue(speaker, () => Date.now(), { maxWaitMs: 2000 }),
+    feedback,
+    gravity: () => gravity,
+    onChange: (state) => states.push(state),
+  });
+  return {
+    assistant,
+    speaker,
+    camera,
+    laptop,
+    feedback,
+    states,
+    tilt(value: { x: number; y: number; z: number }) {
+      gravity = value;
+    },
+  };
+}
+
+async function startActive(world: ReturnType<typeof setup>, calibrated = true) {
+  world.assistant.start();
+  await settle();
+  world.laptop.says({ type: "ready", distancesCalibrated: calibrated });
+  await settle();
+}
+
+const CAR_LEFT: Alert = { object: "car", level: "urgent", zone: "left", distanceM: 4.2 };
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("starting and stopping", () => {
+  test("a start opens the camera, then the connection, and says each step", async () => {
+    const world = setup();
+
+    await startActive(world);
+
+    expect(world.camera.started).toBe(1);
+    expect(world.laptop.opened).toBe(1);
+    expect(world.speaker.spoken).toEqual(["Connexion.", "Assistance active."]);
+    expect(world.feedback.cues).toEqual(["start"]);
+    expect(world.states.at(-1)?.kind).toBe("active");
+  });
+
+  test("stopping closes everything and says so", async () => {
+    const world = setup();
+    await startActive(world);
+
+    world.assistant.stop();
+    await settle();
+
+    expect(world.laptop.closed).toBe(1);
+    expect(world.camera.stopped).toBe(1);
+    expect(world.speaker.spoken.at(-1)).toBe("Assistance arrêtée.");
+    expect(world.feedback.cues.at(-1)).toBe("stop");
+  });
+
+  test("one touch while working tells the state", async () => {
+    const world = setup();
+    await startActive(world);
+
+    world.assistant.tap();
+
+    expect(world.speaker.spoken.at(-1)).toBe("Assistance active. Tout fonctionne.");
+  });
+});
+
+describe("images and alerts", () => {
+  test("only one image is in flight: the next one leaves after the answer", async () => {
+    const world = setup();
+    await startActive(world);
+    expect(world.laptop.frames).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(world.laptop.frames).toHaveLength(1);
+
+    world.laptop.says({ type: "result", frame: 1, alert: null });
+    await settle();
+    expect(world.laptop.frames).toHaveLength(2);
+  });
+
+  test("an urgent alert is spoken, felt and placed on its side", async () => {
+    const world = setup();
+    await startActive(world);
+
+    world.laptop.says({ type: "result", frame: 1, alert: CAR_LEFT });
+    await settle();
+
+    expect(world.speaker.spoken.at(-1)).toBe("Voiture à gauche, 4 mètres");
+    expect(world.feedback.alerts).toEqual(["urgent:left"]);
+  });
+
+  test("without the phone's correction, no number is spoken", async () => {
+    const world = setup();
+    await startActive(world, false);
+
+    world.laptop.says({ type: "result", frame: 1, alert: CAR_LEFT });
+    await settle();
+
+    expect(world.speaker.spoken.at(-1)).toBe(phraseOf(CAR_LEFT, { withDistance: false }));
+  });
+});
+
+describe("never fail silently", () => {
+  test("1.5 seconds without news: the pause is said at once, then it tries again", async () => {
+    const world = setup();
+    await startActive(world);
+
+    await vi.advanceTimersByTimeAsync(1600);
+
+    expect(world.speaker.spoken.at(-1)).toBe("Connexion perdue. Assistance en pause.");
+    expect(world.feedback.cues.at(-1)).toBe("lost");
+    expect(world.states.at(-1)?.kind).toBe("reconnecting");
+
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(world.laptop.opened).toBe(2);
+
+    world.laptop.says({ type: "ready", distancesCalibrated: true });
+    await settle();
+    expect(world.speaker.spoken.at(-1)).toBe("Assistance active.");
+    expect(world.feedback.cues.at(-1)).toBe("back");
+  });
+
+  test("heartbeats keep the session alive", async () => {
+    const world = setup();
+    await startActive(world);
+
+    for (let step = 0; step < 6; step += 1) {
+      await vi.advanceTimersByTimeAsync(500);
+      world.laptop.says({ type: "heartbeat" });
+    }
+
+    expect(world.states.at(-1)?.kind).toBe("active");
+  });
+
+  test("a refused camera is explained, and no connection is opened", async () => {
+    const world = setup();
+    world.camera.answer = "refused";
+
+    world.assistant.start();
+    await settle();
+
+    expect(world.speaker.spoken.at(-1)).toContain("Caméra refusée");
+    expect(world.laptop.opened).toBe(0);
+    expect(world.states.at(-1)).toMatchObject({ kind: "error", reason: "cameraRefused" });
+  });
+
+  test("a refused pairing code is explained, and not retried alone", async () => {
+    const world = setup();
+    world.assistant.start();
+    await settle();
+
+    world.laptop.closes(4401);
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(world.speaker.spoken.at(-1)).toContain("Code refusé");
+    expect(world.laptop.opened).toBe(1);
+  });
+
+  test("without a pairing code, the person is told what to do", async () => {
+    const world = setup(null);
+
+    world.assistant.start();
+    await settle();
+
+    expect(world.speaker.spoken.at(-1)).toContain("Scannez le code");
+    expect(world.camera.started).toBe(0);
+  });
+});
+
+describe("the phone checks itself", () => {
+  test("a dark image is said after it lasts", async () => {
+    const world = setup();
+    await startActive(world);
+    world.camera.light = DARK_LIGHT;
+
+    for (let step = 0; step < 25; step += 1) {
+      await vi.advanceTimersByTimeAsync(100);
+      world.laptop.says({ type: "result", frame: step, alert: null });
+      await settle();
+    }
+
+    expect(world.speaker.spoken).toContain("Trop sombre. Détection limitée.");
+  });
+
+  test("a camera looking at the ground is said after it lasts", async () => {
+    const world = setup();
+    await startActive(world);
+    world.tilt({ x: 0, y: 3, z: 9.3 });
+
+    for (let step = 0; step < 25; step += 1) {
+      await vi.advanceTimersByTimeAsync(100);
+      world.laptop.says({ type: "result", frame: step, alert: null });
+      await settle();
+    }
+
+    expect(world.speaker.spoken).toContain("Inclinez le téléphone vers le haut.");
+  });
+});
+
+describe("an image belongs to its connection", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("an image taken before a reconnection is never sent on the new connection", async () => {
+    const world = setup();
+    const waiting: (() => void)[] = [];
+    const capture = { jpeg: new Uint8Array([0xff, 0xd8, 0xff]), rgba: NORMAL_LIGHT };
+    world.assistant.start();
+    await settle();
+    world.laptop.says({ type: "ready", distancesCalibrated: true });
+    await settle();
+    expect(world.laptop.sentOn).toEqual([1]);
+
+    // From now on the camera is slow: each image waits until we release it.
+    world.camera.capture = async () =>
+      new Promise((resolve) => {
+        waiting.push(() => {
+          resolve(capture);
+        });
+      });
+    world.laptop.says({ type: "result", frame: 1, alert: null });
+    await settle();
+    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(2000);
+    world.laptop.says({ type: "ready", distancesCalibrated: true });
+    await settle();
+    for (const release of waiting) {
+      release();
+    }
+    await settle();
+
+    expect(world.laptop.opened).toBe(2);
+    expect(world.laptop.sentOn).toEqual([1, 2]);
+  });
+});

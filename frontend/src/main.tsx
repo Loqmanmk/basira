@@ -1,8 +1,90 @@
+/** The only place where the real phone parts are built and connected to the screens. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { App } from "./App";
-import "./index.css";
+import { App, type AppServices } from "./App";
+import "./design/tokens.css";
+import "./design/screen.css";
+import { BrowserFeedback } from "./features/alerts/feedback";
+import { phraseOf } from "./features/alerts/phrases";
+import { VOICE_RATES, WebSpeechSpeaker } from "./features/alerts/speech";
+import { VoiceQueue } from "./features/alerts/voiceQueue";
+import { BrowserCamera, ScreenKeeper, watchGravity } from "./features/camera/camera";
+import { Assistant } from "./features/session/assistant";
+import { loadSettings } from "./features/settings/settings";
+import { readPairingCode, socketAddress } from "./services/pairing";
+import { openConnection } from "./services/socket";
+
+/** A waiting phrase older than this describes the past: it is dropped. */
+const MAX_WAIT_MS = 2000;
+
+const token = readPairingCode(window.location, window.history);
+const store = window.localStorage;
+const speaker = new WebSpeechSpeaker(
+  window.speechSynthesis,
+  VOICE_RATES[loadSettings(store).voiceRate],
+);
+const voice = new VoiceQueue(speaker, () => Date.now(), { maxWaitMs: MAX_WAIT_MS });
+const feedback = new BrowserFeedback(() => loadSettings(store).vibration);
+const screenKeeper = new ScreenKeeper();
+const gravity = watchGravity();
+
+const services: AppServices = {
+  say: (text) => {
+    voice.say(text, "interrupt");
+  },
+  sayInOrder: (texts, onDone) => {
+    // The welcome is said whole, one phrase after the other.
+    voice.silence();
+    const next = (index: number) => {
+      const text = texts[index];
+      if (text === undefined) {
+        onDone?.();
+        return;
+      }
+      speaker.speak(text, () => {
+        next(index + 1);
+      });
+    };
+    next(0);
+  },
+  unlock: () => {
+    feedback.unlock();
+  },
+  feelSample: () => {
+    feedback.alert({ object: "car", level: "urgent", zone: "left", distanceM: 4 });
+  },
+  setVoiceRate: (rate) => {
+    speaker.setRate(VOICE_RATES[rate]);
+  },
+  keepScreenOn: (on) => {
+    screenKeeper.keepOn(on);
+  },
+  store,
+  createAssistant: (onChange, onPhrase) => {
+    let withDistance = false;
+    return new Assistant({
+      token,
+      camera: new BrowserCamera(),
+      connect: (handlers) => openConnection(socketAddress(window.location), token ?? "", handlers),
+      voice,
+      feedback: {
+        cue: (kind) => {
+          feedback.cue(kind);
+        },
+        alert: (alert) => {
+          feedback.alert(alert);
+          onPhrase(phraseOf(alert, { withDistance }));
+        },
+      },
+      gravity,
+      onChange: (state) => {
+        withDistance = state.kind === "active" && state.distancesCalibrated;
+        onChange(state);
+      },
+    });
+  },
+};
 
 const container = document.getElementById("root");
 if (container === null) {
@@ -11,6 +93,6 @@ if (container === null) {
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <App services={services} />
   </StrictMode>,
 );
