@@ -173,3 +173,17 @@ Date: 2026-12-19, plugged in, GPU limit 60 W. Same three Pexels videos, same det
 - **The correct alert of `busy-square` is weaker.** A car passing very close in front, at 2.4 s, was urgent. It is now a warning at 2.5 s: the car fills most of the width, so it touches a side and its speed is ignored. Its uncalibrated distance, 3.5 m, is too far for the "obstacle under 1.5 m" rule.
 
 **Not known:** these videos have no list of real dangers, so the number of missed dangers cannot be measured. The remaining urgent alerts were not each checked by eye.
+
+## Wide vehicles touching a side
+
+Date: 2026-12-19, **on battery**, so the times of this run are not comparable and are not reported. A vehicle cut by a side of the image now counts again when it is wider than half of the image, because it is then in front and not entering.
+
+| Clip | Urgent alerts before this change | After |
+|---|---|---|
+| `urban-street` | 3 | 4 (a new one at 34.9 s, a car on the left, not checked by eye) |
+| `busy-square` | 6 | 6 |
+| `motorbikes` | 1 | 1 |
+
+**It did not bring back the urgent alert of `busy-square` at 2.4 s.** The image-by-image values show why: the car enters from the right at 2.1 s, fills the whole width at 2.4 s (4.0 m, uncalibrated) and leaves on the left at 2.7 s. It **crosses** in front in 0.6 s, and does not approach. With 6 measures needed, its first speed comes at 2.5 s, 2.4 m/s, then 1.5 m/s as it leaves.
+
+**What it means:** no rule covers a vehicle crossing close in front. The obstacle rule needs under 1.5 m, and this distance is uncalibrated. To study on our own clips, with calibrated distances.
