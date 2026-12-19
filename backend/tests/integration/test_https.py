@@ -28,6 +28,8 @@ from basira.infrastructure.settings import load_server_settings
 from basira.infrastructure.web.app import create_app
 
 TOKEN = "pairing-code-for-https-tests"  # noqa: S105  # a test value, not a secret
+# Generous: once in about 30 full runs, a busy CPU made the encrypted handshake take over 5 s.
+OPEN_TIMEOUT_S = 20
 SETTINGS = load_server_settings(Path(__file__).parents[2] / "config" / "server.yaml")
 
 
@@ -98,7 +100,7 @@ class RunningServer:
             f"wss://127.0.0.1:{self.port}/ws",
             ssl=context or self.trusted(),
             origin=Origin(origin or self.origin),
-            open_timeout=5,
+            open_timeout=OPEN_TIMEOUT_S,
         )
 
 
@@ -148,7 +150,11 @@ def test_a_client_that_does_not_trust_the_certificate_is_stopped(server: Running
 def test_an_unencrypted_connection_gets_nothing(server: RunningServer) -> None:
     # The server answers in encrypted form, which a plain client cannot read.
     with pytest.raises(InvalidMessage):
-        connect(f"ws://127.0.0.1:{server.port}/ws", origin=Origin(server.origin), open_timeout=5)
+        connect(
+            f"ws://127.0.0.1:{server.port}/ws",
+            origin=Origin(server.origin),
+            open_timeout=OPEN_TIMEOUT_S,
+        )
 
 
 def test_another_website_is_refused_even_over_https(server: RunningServer) -> None:
