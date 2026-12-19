@@ -111,3 +111,26 @@ Date: 2026-12-19, **on battery**. `basira serve` without certificate, then a tes
 - Round trip seen by the client: 429, 235, 184, 194, 183, 197, 570 and 200 ms.
 
 On battery this is about 5 images per second, half the target of 10. To measure again on mains power, then with the real phone in phase 8, where the Wi-Fi adds its own delay.
+
+## Phase 4 on stock videos (not our phone)
+
+Date: 2026-12-19, **on mains power**, but the GPU stayed at 780 MHz out of 1560 MHz: the driver reported "SW Power Cap" and "SW Thermal Slowdown" active during the whole run, at 51 to 63 °C.
+
+**Videos:** three free clips from Pexels, by Earth Photart, filmed in Beni Mellal, Morocco. The camera is held at eye level and moves slowly, which is not the chest of a walking person. **Distances are uncalibrated**, because the camera is not our phone. The videos stay out of Git and out of any demo, because they show strangers.
+
+| Clip | Length | Images analysed | Alerts | Urgent | Mean total per image | 95th percentile |
+|---|---|---|---|---|---|---|
+| `urban-street` (34800496) | 39 s | 397 | 11 | 10 | 167.9 ms | 272.9 ms |
+| `busy-square` (34800500) | 27 s | 272 | 15 | 15 | 178.5 ms | 210.1 ms |
+| `motorbikes` (34800502) | 6 s | 67 | 1 | 1 | 179.3 ms | 320.7 ms |
+
+The first runs of `urban-street` and `busy-square` gave 143.6 and 175.5 ms.
+
+**What was seen in the images**
+
+- **Correct urgent alert:** in `busy-square` at 2.4 s, a car passes very close in front of the camera (3.5 m, uncalibrated): "Stop. Voiture devant".
+- **False urgent alert:** in `urban-street` at 5.2 s, a small car 54.4 m away at the end of the street (uncalibrated) was urgent, probably because the depth of far objects trembles and looks like a fast approach. At the same moment, a car passing right in front stayed grey: its raw distance was 6.2 m.
+- **Probably false:** in `urban-street` at 11.4 s, "Voiture à droite" is urgent for a car that is entering the image on the right edge. A car cut by the edge grows as it enters, which can look like an approach. A still image cannot prove it.
+- **The tracker loses most objects.** In `urban-street`, 1271 objects were seen in one image only, and 1238 of them did not overlap another box: they are real detections, with confidence 0.4 to 0.9, that got a new number at the next image. Only 2 people were followed for 10 images or more. The likely cause is the moving camera. **An object that changes number can never be confirmed, so it can never be announced.**
+
+**What it means:** with these clips, the app would speak far too often (26 urgent alerts in 66 s) and could miss objects. Three changes to test: a tracker that compensates for the camera movement (BoT-SORT), ignoring closing speeds of very far objects and of objects cut by the image edge, and real measures on our own phone.
