@@ -440,6 +440,8 @@ git push
 - Pairing token, QR code, HTTPS, origin check, limits, idle timeout.
 - Inference outside the event loop, with only the newest frame processed.
 - Heartbeat, clean shutdown, `docs/threat-model.md`.
+- Protocol version 1: a `hello` text message with the pairing code, then binary messages made of a 4-byte frame number and one JPEG image. The answers are JSON: `ready`, `result`, `heartbeat`, `error`.
+- Without a certificate, the server listens only on the laptop. HTTPS is tested with a certificate made for the tests; `mkcert` comes in phase 8, with the phone.
 
 **Done when:** tests prove that a bad token, wrong origin, oversized image, broken image and excess session are all refused, and that no frame is written to disk.
 

@@ -6,7 +6,7 @@ Basira ("insight" in Arabic) is a prototype walking assistant for visually impai
 
 ## Status
 
-Phase 4: the whole chain on recorded videos. The code finds people, vehicles and stop signs, follows them from image to image, estimates how far they are, and writes the phrase the phone would say as a subtitle. **It has not been checked on real street videos yet, and the real distance error is not measured.** There is no live camera or voice yet. The tools to train our own model of crosswalks, stairs and poles are ready, but no model is trained: see [training/README.md](training/README.md). The phases are in [docs/PLAN.md](docs/PLAN.md).
+Phase 4: the whole chain on recorded videos. The code finds people, vehicles and stop signs, follows them from image to image, estimates how far they are, and writes the phrase the phone would say as a subtitle. **It has not been checked on real street videos yet, and the real distance error is not measured.** A secure live server is ready for the phone, but the phone app does not exist yet (phase 7). The tools to train our own model of crosswalks, stairs and poles are ready, but no model is trained: see [training/README.md](training/README.md). The phases are in [docs/PLAN.md](docs/PLAN.md).
 
 The alert thresholds are in [backend/config/risk.yaml](backend/config/risk.yaml). They are starting values, not measured yet.
 
@@ -50,6 +50,14 @@ The video is read at 10 images per second, the speed expected from the live app,
 Without a correction for your phone, the video says `UNCALIBRATED DISTANCES` and the phrases give no distance. The next section explains how to make one, then add `--phone my-phone`.
 
 The result is a copy of your video, so it is as private as the original. Git ignores the `recordings` folder.
+
+## Start the live server
+
+```bash
+uv run --project backend basira serve --phone my-phone
+```
+
+It shows a QR code with a pairing code that changes at each start. Without `--cert` and `--key`, only this laptop can connect. The phone needs HTTPS, which phase 8 sets up. The protections are in [docs/threat-model.md](docs/threat-model.md).
 
 ## Correct the distances for a phone
 

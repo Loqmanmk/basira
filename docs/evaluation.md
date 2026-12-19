@@ -101,3 +101,13 @@ When the object gets a new number, it can be announced again. Real clips must sh
 **Not trained.** It needs the author's labelled photos. Precision, recall and mAP per class on unseen places, and 10 failure examples, go here.
 
 The tools were run once, on 40 drawn images from 4 fake places (not photos): the place split, the checks, 5 epochs of training of `yolo26n` on the GPU, the scores on val and test, the failure examples, a refused second use of the test set, and loading the model in the app. No network connection was made. The scores of that run mean nothing and are not reported.
+
+## Phase 6: the live server with the real models
+
+Date: 2026-12-19, **on battery**. `basira serve` without certificate, then a test client on the same laptop that sends the sample photo of Ultralytics as JPEG, one image after the other.
+
+- Start until the server was ready: 28.4 s (loading both models).
+- Time on the server for each of 8 images: 401, 212, 160, 160, 157, 167, 541 and 170 ms.
+- Round trip seen by the client: 429, 235, 184, 194, 183, 197, 570 and 200 ms.
+
+On battery this is about 5 images per second, half the target of 10. To measure again on mains power, then with the real phone in phase 8, where the Wi-Fi adds its own delay.
