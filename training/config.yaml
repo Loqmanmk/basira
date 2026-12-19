@@ -1,0 +1,26 @@
+# Training of our own model: crosswalks, stairs and poles. Starting values, to tune on the val split.
+
+# The order matters: it must match classes.txt in every exported place.
+classes: [crosswalk, stairs, pole]
+
+# A model of backend/config/models.yaml, already trained on COCO: it learns faster than from zero.
+base_model: yolo26s
+epochs: 100
+# Stop when the val score has not improved for this many epochs.
+patience: 30
+image_size_px: 640
+# Lower it if the GPU runs out of memory.
+batch: 16
+seed: 0
+device: cuda
+
+# Two photos closer than this, out of 64 bits, count as the same photo.
+max_duplicate_bits: 6
+# A warning below this number of boxes of one class in the train split.
+min_train_boxes_per_class: 100
+
+evaluation:
+  min_confidence: 0.4
+  # Intersection over union for a found box to count as right.
+  min_overlap: 0.5
+  failure_examples: 10
