@@ -42,6 +42,8 @@ class ApproachingVehicleRule:
     """Above this, on a city pavement, the speed is a measurement error."""
     side_edge_margin: float
     """A box this close to the left or right side is cut by the image, as a share of its width."""
+    side_edge_max_width: float
+    """A cut box wider than this share of the image is right in front, not entering from a side."""
     time_to_contact_s: Threshold
 
     def assess(self, obj: TrackedObject, zone: Zone, held: RiskLevel) -> RiskLevel:
@@ -51,8 +53,11 @@ class ApproachingVehicleRule:
         if speed is None or not self.min_closing_speed_mps <= speed <= self.max_closing_speed_mps:
             return RiskLevel.IGNORE
         # A vehicle that enters the image from a side grows as more of it appears: its distance
-        # seems to fall fast. The bottom edge is not checked: a car close in front fills it.
-        if obj.box.x_min < self.side_edge_margin or obj.box.x_max > 1 - self.side_edge_margin:
+        # seems to fall fast. A wide box is not entering: it is close in front, and must count.
+        # The bottom edge is not checked: a car close in front fills it.
+        box = obj.box
+        is_cut = box.x_min < self.side_edge_margin or box.x_max > 1 - self.side_edge_margin
+        if is_cut and box.x_max - box.x_min <= self.side_edge_max_width:
             return RiskLevel.IGNORE
         time_s = obj.time_to_contact_s
         if time_s is None:

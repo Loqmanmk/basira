@@ -12,6 +12,7 @@ APPROACHING = ApproachingVehicleRule(
     min_closing_speed_mps=2.0,
     max_closing_speed_mps=30.0,
     side_edge_margin=0.02,
+    side_edge_max_width=0.5,
     time_to_contact_s=Threshold(enter=3.0, exit=4.0),
 )
 OBSTACLE = ObstacleRule(
@@ -87,6 +88,16 @@ class TestApproachingVehicle:
         )
 
         assert APPROACHING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    @pytest.mark.parametrize(("x_min", "x_max"), [(0.0, 0.6), (0.45, 1.0)], ids=str)
+    def test_a_wide_vehicle_touching_a_side_still_counts(self, x_min: float, x_max: float) -> None:
+        """A car that fills more than half of the image is not entering it: it is right in front."""
+        obj = replace(
+            tracked(ObjectClass.CAR, 3.5, closing_speed_mps=3.4),
+            box=BoundingBox(x_min=x_min, y_min=0.3, x_max=x_max, y_max=1.0),
+        )
+
+        assert APPROACHING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.URGENT
 
     def test_a_vehicle_cut_only_by_the_bottom_still_counts(self) -> None:
         """A car very close in front often fills the bottom of the image."""

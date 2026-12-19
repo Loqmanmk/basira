@@ -39,6 +39,7 @@ def test_the_project_config_is_valid() -> None:
         ("min_closing_speed_mps: 2.0", "min_closing_speed_mps: .nan"),
         ("max_closing_speed_mps: 30.0", "max_closing_speed_mps: 1.0"),
         ("side_edge_margin: 0.02", "side_edge_margin: 0.6"),
+        ("side_edge_max_width: 0.5", "side_edge_max_width: 1.5"),
         ("left: 0.33", "left: 0.9"),
         ("{ enter: 3.0, exit: 4.0 }", "{ enter: 4.0, exit: 3.0 }"),
         ("{ enter: 3.0, exit: 4.0 }", "{ enter: 3.0, exit: .inf }"),

@@ -168,6 +168,7 @@ def _build_rules(settings: RiskSettings) -> list[RiskRule]:
             min_closing_speed_mps=settings.approaching_vehicle.min_closing_speed_mps,
             max_closing_speed_mps=settings.approaching_vehicle.max_closing_speed_mps,
             side_edge_margin=settings.approaching_vehicle.side_edge_margin,
+            side_edge_max_width=settings.approaching_vehicle.side_edge_max_width,
             time_to_contact_s=_threshold(settings.approaching_vehicle.time_to_contact_s),
         ),
         ObstacleRule(

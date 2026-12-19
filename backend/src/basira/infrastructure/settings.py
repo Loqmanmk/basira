@@ -42,6 +42,7 @@ class ApproachingVehicleSettings(_Settings):
     min_closing_speed_mps: float = Field(gt=0)
     max_closing_speed_mps: float = Field(gt=0)
     side_edge_margin: float = Field(ge=0, lt=0.5)
+    side_edge_max_width: float = Field(gt=0, le=1)
     time_to_contact_s: ThresholdSettings
 
     @model_validator(mode="after")
