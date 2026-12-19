@@ -388,7 +388,8 @@ git push
 **First version that can be presented.**
 
 **Build**
-- ByteTrack tracker behind the `ObjectTracker` port, with separate state for each session. It reports a new object at its first sighting: the risk engine already waits for several sightings.
+- BoT-SORT tracker behind the `ObjectTracker` port, with separate state for each session. It measures the movement of the camera before comparing boxes: with ByteTrack, a moving camera gave most objects a new number at each image (see `docs/evaluation.md`). It reports a new object at its first sighting: the risk engine already waits for several sightings.
+- The approaching-vehicle rule ignores vehicles cut by the left or right side of the image and speeds above 30 m/s, and a speed needs 6 measures over 500 ms. On stock videos this cut urgent alerts by 60 to 70%.
 - The detector keeps scores from 0.1, so the tracker can follow an object that is partly hidden. Only a score of 0.4 or more starts a new object.
 - Recorded videos are read at 10 images per second, the speed expected from the live app.
 - `ProcessFrame` use case with timing for each step.

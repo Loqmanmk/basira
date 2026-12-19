@@ -147,3 +147,29 @@ Date: 2026-12-19. HP ZBook 17 G6, original charger plugged in, Windows power mod
 | Whole chain on `busy-square`, 95th percentile | 210.1 ms | 106.2 ms |
 
 The mean is now under the target of 100 ms, about 10 images per second. The slowest 5% of images are a little above it.
+
+## Phase 4 repair: before and after, on the stock videos
+
+Date: 2026-12-19, plugged in, GPU limit 60 W. Same three Pexels videos, same detector and depth model, no phone correction. Three changes:
+
+1. **Tracker:** BoT-SORT, which measures how the camera moved (optical flow on a copy about 320 pixels wide) before comparing the boxes, instead of ByteTrack.
+2. **Approaching-vehicle rule:** a vehicle cut by the left or right side of the image is ignored (16 of the 25 urgent alerts before), and so is a closing speed above 30 m/s (3 alerts had 26 to 53 m/s).
+3. **Speed:** computed only after 6 measures over at least 500 ms, instead of 4 over 300 ms.
+
+| Clip | Urgent alerts | Urgent per minute | Objects seen in 1 image only | Objects followed 10+ images | Mean time per image | 95th percentile |
+|---|---|---|---|---|---|---|
+| `urban-street` before | 10 | 15.1 | 1271 | 60 | 93.0 ms | 105.6 ms |
+| `urban-street` after | **3** | **4.5** | **493** | **99** | 113.3 ms | 128.8 ms |
+| `busy-square` before | 15 | 33.1 | 1183 | 46 | 99.3 ms | 116.0 ms |
+| `busy-square` after | **6** | **13.2** | **332** | **75** | 113.4 ms | 135.5 ms |
+| `motorbikes` before | 1 | 9.0 | 19 | 27 | 96.3 ms | 108.3 ms |
+| `motorbikes` after | 1 | 9.0 | 25 | 24 | 105.6 ms | 116.6 ms |
+
+**Trackers on the same detections of `urban-street`:** ByteTrack 1271 objects seen once; BoT-SORT without camera correction 1245; BoT-SORT with it 569 (copy 960 pixels wide, 24 ms) or 490 to 493 (copy 320 pixels wide, about 11 ms in the tracker alone).
+
+**What got worse**
+
+- **Time:** about 20 ms more per image. The mean is now above the target of 100 ms.
+- **The correct alert of `busy-square` is weaker.** A car passing very close in front, at 2.4 s, was urgent. It is now a warning at 2.5 s: the car fills most of the width, so it touches a side and its speed is ignored. Its uncalibrated distance, 3.5 m, is too far for the "obstacle under 1.5 m" rule.
+
+**Not known:** these videos have no list of real dangers, so the number of missed dangers cannot be measured. The remaining urgent alerts were not each checked by eye.
