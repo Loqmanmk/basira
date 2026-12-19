@@ -1,0 +1,37 @@
+# Threat model of the live server
+
+Date: 2026-12-19, phase 6. The server runs on the laptop. The phone sends camera images over the local Wi-Fi, and the laptop answers with alerts.
+
+**What we protect:** the camera video, which shows the street, the people in it and where the person walks. Also the person's safety: an attacker must not be able to stop the alerts silently or send false ones.
+
+## Threats and protections
+
+| Threat | Protection | Proof |
+|---|---|---|
+| A stranger on the same Wi-Fi connects | A pairing code of 256 random bits, new at each start, shown as a QR code on the laptop. It is compared in constant time. | `test_a_wrong_code_is_refused`, `test_the_pairing_code_is_new_each_time_and_never_logged` |
+| The code leaks in logs or links | The code is after `#` in the address, a part that browsers never send to a server. It then travels in the first WebSocket message, never in a query string. It is never logged. | `test_the_code_never_appears_in_the_logs` |
+| Someone reads the video on the network | Without a certificate, the server listens only on the laptop itself. It opens to the Wi-Fi only with HTTPS and secure WebSockets. | `test_without_https_only_this_laptop_can_connect`, `test_the_phone_protocol_works_over_real_encryption`, `test_a_client_that_does_not_trust_the_certificate_is_stopped` |
+| Another website, open on the phone, uses the socket | The `Origin` header must equal the address of the Basira page exactly. | `test_another_website_cannot_open_the_socket`, `test_another_website_is_refused_even_over_https` |
+| A huge or malicious image | Size checked before anything else, then the JPEG signature, then the dimensions from the header. Full decoding comes last. | `TestLimits`, `test_damaged_jpegs_only_give_an_image_or_a_clean_refusal` (500 damaged files) |
+| The server is flooded | One phone at a time, 4 connections waiting for their code, 15 messages per second, a message size limit in the server itself, closing after 5 s without code or 10 s of silence | `test_a_flood_of_messages_closes_the_session`, `test_a_second_phone_is_refused_while_the_first_works`, `test_a_silent_phone_is_disconnected` |
+| A private image is saved by accident | Images stay in memory. Nothing writes them. | `test_no_image_is_ever_written_to_disk` |
+| The AI stops and the phone does not know | Any model error closes the session with a reason. The phone must then say that assistance is paused (phase 7). | `test_a_failing_model_closes_the_session_so_the_phone_can_say_it` |
+| An infected model file | Only files listed with their SHA-256 are loaded, with the safe loading of Ultralytics, or in `safetensors` format. | `test_check_refuses_a_changed_file`, `test_ultralytics_is_offline_and_loads_safely` |
+| A library sends data away | Ultralytics and Hugging Face are set offline, without telemetry, before they are imported. No network connection was seen during analysis and training. | `test_ultralytics_is_offline_and_loads_safely`, `test_hugging_face_is_offline_and_sends_nothing` |
+| A vulnerable dependency | Lock files, Dependabot, `pip-audit` and `npm audit` in CI | CI |
+| A secret pushed to GitHub | `gitleaks` before each commit and in CI, on the whole history | CI |
+
+## Found while building
+
+- **Ultralytics replaces `PIL.Image.open` for the whole program.** On a file it does not recognise, it tries to install a package. Basira blocks the install, but the replaced function then raised an unexpected error. The server now checks the JPEG signature itself and calls Pillow's JPEG reader directly.
+- **On Windows, `time.monotonic` moves in steps of about 15 ms.** The server clock uses `perf_counter`, which is also monotonic.
+
+## Not protected, or not yet
+
+- **Anyone who sees the laptop screen can pair** while the QR code is shown. Show it only to the phone.
+- **The code is valid until the server stops.** Someone who copied it can connect when the phone is not connected. Restart the server to get a new code.
+- **The address with the code may stay in the phone's browser history.** Phase 7 must remove it from the address bar after reading it.
+- **The certificate authority made by `mkcert` (phase 8)** can create certificates trusted by the phone. Its private key must never leave the laptop, and the authority must be removed from the phone at the end of the project.
+- **No protection against Wi-Fi jamming or a stolen laptop.** If the connection breaks, the phone must say so within 2 seconds (phase 7).
+- **`pip-audit` cannot check the GPU build of PyTorch**, because it is not on PyPI.
+- **Not tested with the real phone.** That is phase 8.
