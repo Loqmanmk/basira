@@ -49,6 +49,8 @@ _BACKEND_DIR = Path(__file__).parents[2]
 _CONFIG_DIR = _BACKEND_DIR / "config"
 _PHONES_DIR = _CONFIG_DIR / "phones"
 _MODELS_DIR = _BACKEND_DIR / "models"
+# The phone app, built by `npm --prefix frontend run build`.
+_PAGE_DIR = _BACKEND_DIR.parent / "frontend" / "dist"
 
 _PHONE_NAME = re.compile(r"[a-z0-9-]+")
 # 1.5m.mp4, or 1,5m.mp4 as written in French.
@@ -165,6 +167,9 @@ def _serve(arguments: argparse.Namespace) -> None:
     for path in (arguments.cert, arguments.key):
         if path is not None and not path.is_file():
             raise UserError(f"file not found: {path}")
+    # Checked before loading the models, so the answer is quick.
+    if not (_PAGE_DIR / "index.html").is_file():
+        raise UserError("the phone app is not built: run `npm --prefix frontend run build` first")
 
     settings = load_server_settings(_CONFIG_DIR / "server.yaml")
     profile = load_profile(_CONFIG_DIR / f"{arguments.profile}.yaml")
@@ -204,6 +209,7 @@ def _serve(arguments: argparse.Namespace) -> None:
         new_processor=new_processor,
         distances_calibrated=correction is not None,
         clock=SystemClock(),
+        page_dir=_PAGE_DIR,
     )
     if not https:
         _logger.warning("no certificate: only this laptop can connect. See docs/threat-model.md")

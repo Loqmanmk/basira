@@ -14,9 +14,13 @@ from basira.domain.calibration import DistanceCorrection
 
 
 @pytest.fixture
-def started(monkeypatch: pytest.MonkeyPatch) -> list[uvicorn.Config]:
+def started(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[uvicorn.Config]:
     """Capture the server settings instead of starting a real server."""
     configs: list[uvicorn.Config] = []
+    page = tmp_path / "page"
+    page.mkdir()
+    (page / "index.html").write_text("<!doctype html><title>Basira</title>", encoding="utf-8")
+    monkeypatch.setattr(cli, "_PAGE_DIR", page)
     monkeypatch.setattr(cli, "build_detector", lambda *_: FakeDetector())
     monkeypatch.setattr(cli, "build_depth_estimator", lambda *_: FakeDepthEstimator())
     monkeypatch.setattr(cli, "_local_network_address", lambda: "192.168.1.20")
@@ -129,3 +133,25 @@ def test_the_phone_is_told_if_it_may_say_distances(
         ready = json.loads(socket.receive_text())
 
     assert ready["distances_calibrated"] is (phone is not None)
+
+
+def test_the_phone_app_is_served_by_the_laptop(started: list[uvicorn.Config]) -> None:
+    assert cli.main(["serve"]) == 0
+
+    [config] = started
+    page = TestClient(config.app).get("/")  # type: ignore[arg-type]
+    assert "<title>Basira</title>" in page.text
+    assert "camera=(self)" in page.headers["permissions-policy"]
+
+
+def test_an_unbuilt_phone_app_is_explained(
+    started: list[uvicorn.Config],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(cli, "_PAGE_DIR", tmp_path / "not-built")
+
+    assert cli.main(["serve"]) != 0
+    assert "npm --prefix frontend run build" in caplog.text
+    assert started == []

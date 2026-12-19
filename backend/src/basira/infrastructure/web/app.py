@@ -4,11 +4,13 @@ import hmac
 import logging
 import secrets
 import threading
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import anyio
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, Request, Response, WebSocket
+from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.websockets import WebSocketDisconnect
 
@@ -28,6 +30,32 @@ from basira.infrastructure.web.session import (
 
 _MS_PER_S = 1000
 
+# Only files from this laptop may run, load or connect: no inline script, no other website.
+_PAGE_POLICY = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self'",
+        "font-src 'self'",
+        "img-src 'self' data: blob:",
+        "media-src 'self' blob:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'none'",
+    ]
+)
+_PROTECTIONS = {
+    "Content-Security-Policy": _PAGE_POLICY,
+    # The page may use the camera. Nothing else may, and the page needs nothing else.
+    "Permissions-Policy": "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    # An old page could talk to a newer laptop with an older protocol.
+    "Cache-Control": "no-store",
+}
+
 _logger = logging.getLogger(__name__)
 
 
@@ -39,8 +67,16 @@ def create_app(
     new_processor: Callable[[], SessionProcessor],
     distances_calibrated: bool,
     clock: Clock,
+    page_dir: Path | None = None,
 ) -> FastAPI:
-    """`new_processor` builds the memory of one session. It may share the models."""
+    """`new_processor` builds the memory of one session. It may share the models.
+
+    `page_dir` is the built phone app. The laptop serves it, so the page and the socket share
+    one origin, and the origin check of the socket keeps working.
+    """
+    if page_dir is not None and not (page_dir / "index.html").is_file():
+        msg = f"no phone app in {page_dir}: run `npm --prefix frontend run build` first"
+        raise FileNotFoundError(msg)
     stopping = threading.Event()
     counts = {"waiting": 0, "active": 0}
     # One image in the models at a time: the GPU is shared, and order matters.
@@ -55,6 +91,14 @@ def create_app(
     # No documentation pages: they would only show the server to strangers.
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.stopping = stopping
+
+    @app.middleware("http")
+    async def protect(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        response.headers.update(_PROTECTIONS)
+        return response
 
     @app.websocket("/ws")
     async def phone(websocket: WebSocket) -> None:
@@ -102,6 +146,9 @@ def create_app(
         finally:
             counts["active"] -= 1
 
+    if page_dir is not None:
+        # Mounted last: the socket route above is matched first.
+        app.mount("/", StaticFiles(directory=page_dir, html=True), name="page")
     return app
 
 
