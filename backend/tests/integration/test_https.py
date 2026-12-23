@@ -1,4 +1,4 @@
-"""A real server on a real port, with real encryption. The certificate is made for the test."""
+"""A real server on a real port, with real encryption. The certificate is made like the phone's."""
 
 import io
 import json
@@ -8,10 +8,10 @@ import struct
 import threading
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-import trustme
 import uvicorn
 from builders import alert_for, frame_result
 from PIL import Image as PillowImage
@@ -26,6 +26,7 @@ from basira.domain.hazard import RiskLevel
 from basira.infrastructure.clock import SystemClock
 from basira.infrastructure.settings import load_server_settings
 from basira.infrastructure.web.app import create_app
+from basira.infrastructure.web.certificate import create_certificate
 
 TOKEN = "pairing-code-for-https-tests"  # noqa: S105  # a test value, not a secret
 # Generous: once in about 30 full runs, a busy CPU made the encrypted handshake take over 5 s.
@@ -49,11 +50,7 @@ def free_port() -> int:
 
 class RunningServer:
     def __init__(self, tmp_path: Path) -> None:
-        self.ca = trustme.CA()
-        certificate = self.ca.issue_cert("127.0.0.1")
-        cert_file, key_file = tmp_path / "cert.pem", tmp_path / "key.pem"
-        certificate.cert_chain_pems[0].write_to_path(str(cert_file))
-        certificate.private_key_pem.write_to_path(str(key_file))
+        self.files = create_certificate(tmp_path, "127.0.0.1", now=datetime.now(UTC))
         self.port = free_port()
         self.origin = f"https://127.0.0.1:{self.port}"
         app = create_app(
@@ -69,8 +66,8 @@ class RunningServer:
                 app,
                 host="127.0.0.1",
                 port=self.port,
-                ssl_certfile=str(cert_file),
-                ssl_keyfile=str(key_file),
+                ssl_certfile=str(self.files.certificate),
+                ssl_keyfile=str(self.files.key),
                 log_level="warning",
             )
         )
@@ -90,7 +87,7 @@ class RunningServer:
 
     def trusted(self) -> ssl.SSLContext:
         context = ssl.create_default_context()
-        self.ca.configure_trust(context)
+        context.load_verify_locations(self.files.for_phone)
         return context
 
     def connect(

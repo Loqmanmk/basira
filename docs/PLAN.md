@@ -281,7 +281,7 @@ A second page on the laptop shows the live video, boxes, distances, the risk lev
 |---|---|
 | A stranger on the Wi-Fi connects | Random pairing token for each server start, shown as a QR code, compared in constant time |
 | Token leaks in logs | Sent in the URL fragment, then in the first WebSocket message, never in the query string |
-| Someone reads the video on the network | HTTPS and WSS with a local certificate (`mkcert`) |
+| Someone reads the video on the network | HTTPS and WSS with a local certificate (`basira certificate`) |
 | Another website opens the socket | Strict check of the `Origin` header |
 | Huge or malicious image | Limits on bytes and pixels, checked before full decoding |
 | Server flooded | Limits on sessions, message rate and idle time |
@@ -290,7 +290,7 @@ A second page on the laptop shows the live video, boxes, distances, the risk lev
 | Vulnerable dependency | Lock files, Dependabot, `pip-audit`, `npm audit` |
 | Secret pushed to GitHub | `gitleaks` before each commit and in CI |
 
-Never share the private key of the `mkcert` certificate authority, and remove that authority from the phone at the end of the project.
+The certificate comes from `basira certificate`, not from `mkcert` as first planned: the latest `mkcert` dates from 2022 without a published checksum, and it would also change what Windows trusts. The private key of our authority is never saved. Remove the authority from the phone at the end of the project.
 
 ---
 
@@ -442,7 +442,7 @@ git push
 - Inference outside the event loop, with only the newest frame processed.
 - Heartbeat, clean shutdown, `docs/threat-model.md`.
 - Protocol version 1: a `hello` text message with the pairing code, then binary messages made of a 4-byte frame number and one JPEG image. The answers are JSON: `ready`, `result`, `heartbeat`, `error`.
-- Without a certificate, the server listens only on the laptop. HTTPS is tested with a certificate made for the tests; `mkcert` comes in phase 8, with the phone.
+- Without a certificate, the server listens only on the laptop. HTTPS is tested with a certificate made for the tests; The certificate for the phone comes in phase 8.
 
 **Done when:** tests prove that a bad token, wrong origin, oversized image, broken image and excess session are all refused, and that no frame is written to disk.
 

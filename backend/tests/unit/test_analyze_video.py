@@ -71,7 +71,7 @@ def test_each_step_and_the_total_are_timed() -> None:
 
     report = analyze_video(images(2), processor(clock), FakeSink(), clock)
 
-    assert list(report.steps_ms) == ["detect", "track", "distance", "risk", "total"]
+    assert list(report.steps_ms) == ["detect", "track_and_distance", "risk", "total"]
     total = report.steps_ms["total"].mean
     assert total == pytest.approx(
         sum(duration.mean for step, duration in report.steps_ms.items() if step != "total")

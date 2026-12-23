@@ -187,3 +187,35 @@ Date: 2026-12-19, **on battery**, so the times of this run are not comparable an
 **It did not bring back the urgent alert of `busy-square` at 2.4 s.** The image-by-image values show why: the car enters from the right at 2.1 s, fills the whole width at 2.4 s (4.0 m, uncalibrated) and leaves on the left at 2.7 s. It **crosses** in front in 0.6 s, and does not approach. With 6 measures needed, its first speed comes at 2.5 s, 2.4 m/s, then 1.5 m/s as it leaves.
 
 **What it means:** no rule covers a vehicle crossing close in front. The obstacle rule needs under 1.5 m, and this distance is uncalibrated. To study on our own clips, with calibrated distances.
+
+## Live server: tracking and depth at the same time
+
+Date: 2026-12-23, plugged in, GPU limit 60 W. `scripts/benchmark.py` behaves like the phone (images 960 pixels wide, one at a time) and sends `busy-square` to the real server **on the same laptop**. The Wi-Fi, the phone camera and the voice are not included. The first 5 seconds are left out of the round trips.
+
+The tracker works mostly on the CPU and the depth on the GPU, and neither needs the other. They now run together instead of in turn.
+
+| | In turn (35 s run) | Together (30 s run) |
+|---|---|---|
+| Round trip, median | 89 ms | **85 ms** |
+| Round trip, 95th percentile | 110 ms | 106 ms |
+| Images per second | 11.1 | 11.6 |
+| Detection, mean | 29.9 ms | 33.1 ms |
+| Tracking and distance, mean | 14.6 + 33.6 = 48.2 ms | **39.2 ms** |
+| Server total, mean | 87.1 ms | 82.8 ms |
+
+**The answers did not change:** on 200 images of `busy-square`, both versions gave the same objects, distances, levels and alerts (1874 objects, 7 alerts).
+
+**Limits:** one run of each, so the small gain of about 4 ms in the median is close to the variation between runs. The gain on the tracking and distance step is clearer (9 ms).
+
+### 15 minutes without a stop
+
+Same day and same setup, with the demo window open: `scripts/benchmark.py --seconds 900`, with the images of `busy-square` in a loop.
+
+| | Result |
+|---|---|
+| Images answered | 9375, 10.5 per second, no error |
+| Round trip | median 94 ms, 95th percentile 115 ms, slowest 232 ms |
+| Growing delay | none: median 98 ms in the first third, 94 ms in the last third |
+| Memory of the server | about 1550 MB at the start, 1530 MB at the end |
+
+**Not measured here:** the real phone, its camera, the Wi-Fi and its battery. The same test must be done again with the phone.

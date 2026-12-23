@@ -3,12 +3,13 @@
 import logging
 import threading
 import time
-from collections import deque
+from collections import defaultdict, deque
 from typing import Protocol
 
 import anyio
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from basira.application.analyze_video import duration_ms
 from basira.application.frame_result import FrameResult
 from basira.application.ports import Clock, Image
 from basira.infrastructure.settings import ServerSettings
@@ -77,6 +78,7 @@ class Session:
         self._latest: tuple[int, bytes] | None = None
         self._new_frame = anyio.Event()
         self._received_ms: deque[int] = deque()
+        self._steps_s: defaultdict[str, list[float]] = defaultdict(list)
         self.processed = 0
 
     async def run(self) -> None:
@@ -94,6 +96,20 @@ class Session:
             if not isinstance(closed, SessionClosedError):
                 raise
             await close(self._websocket, closed.code, closed.reason, self._id)
+        finally:
+            self._log_steps()
+
+    def _log_steps(self) -> None:
+        """Only durations: nothing about what the camera saw."""
+        for step, seconds in self._steps_s.items():
+            duration = duration_ms(seconds)
+            _logger.info(
+                "session=%s step=%s mean_ms=%.1f p95_ms=%.1f",
+                self._id,
+                step,
+                duration.mean,
+                duration.p95,
+            )
 
     async def send(self, text: str) -> None:
         async with self._send_lock:
@@ -144,6 +160,9 @@ class Session:
             processing_ms = (time.perf_counter() - start) * _MS_PER_S
             await self.send(result_message(frame_id, result.alert, processing_ms=processing_ms))
             self.processed += 1
+            for step, seconds in result.step_s.items():
+                self._steps_s[step].append(seconds)
+            self._steps_s["total"].append(processing_ms / _MS_PER_S)
 
     def _process(self, data: bytes, received_ms: int) -> tuple[int, FrameResult]:
         """Runs in a worker thread, so a slow image never blocks the connection."""

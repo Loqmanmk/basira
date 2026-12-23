@@ -63,7 +63,15 @@ class DistanceMeter:
     def measure(self, image: Image, detections: Sequence[Detection]) -> list[MeasuredDetection]:
         if not detections:
             return []
-        depth = self._estimator.estimate(image)
+        return self.measure_on(self.depth_of(image), detections)
+
+    def depth_of(self, image: Image) -> DepthMap:
+        """The slow part. It needs only the image, so it can run while the objects are tracked."""
+        return self._estimator.estimate(image)
+
+    def measure_on(
+        self, depth: DepthMap, detections: Sequence[Detection]
+    ) -> list[MeasuredDetection]:
         return [
             MeasuredDetection(detection, self._distance_m(depth, detection.box))
             for detection in detections

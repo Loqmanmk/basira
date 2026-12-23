@@ -6,7 +6,7 @@ Basira ("insight" in Arabic) is a prototype walking assistant for visually impai
 
 ## Status
 
-Phase 4: the whole chain on recorded videos. The code finds people, vehicles and stop signs, follows them from image to image, estimates how far they are, and writes the phrase the phone would say as a subtitle. **It has not been checked on real street videos yet, and the real distance error is not measured.** A secure live server is ready for the phone, but the phone app does not exist yet (phase 7). The tools to train our own model of crosswalks, stairs and poles are ready, but no model is trained: see [training/README.md](training/README.md). The phases are in [docs/PLAN.md](docs/PLAN.md).
+Phase 8: the live prototype. A phone films, the laptop finds people, vehicles and stop signs, follows them, estimates how far they are, and the phone says only the most important danger. **It has not been checked on our own street videos yet, and the real distance error is not measured**, so the phone does not say distances until it is calibrated. The tools to train our own model of crosswalks, stairs and poles are ready, but no model is trained: see [training/README.md](training/README.md). The phases are in [docs/PLAN.md](docs/PLAN.md), and the measures in [docs/evaluation.md](docs/evaluation.md).
 
 The alert thresholds are in [backend/config/risk.yaml](backend/config/risk.yaml). They are starting values, not measured yet.
 
@@ -57,10 +57,10 @@ Build the phone app once, then start the server. The laptop serves the app itsel
 
 ```bash
 npm --prefix frontend run build
-uv run --project backend basira serve --phone my-phone
+uv run --project backend basira serve
 ```
 
-It shows a QR code with a pairing code that changes at each start. Without `--cert` and `--key`, only this laptop can connect. The phone needs HTTPS, which phase 8 sets up. The app's screens, voice and gestures are described in [docs/ux.md](docs/ux.md). The protections are in [docs/threat-model.md](docs/threat-model.md).
+It shows a QR code with a pairing code that changes at each start. Without `--wifi`, only this laptop can connect. **To connect a phone, follow [docs/phone-setup.md](docs/phone-setup.md)**, which sets up HTTPS. `--demo` opens a window on the laptop with what the AI sees and what the phone says; nothing is saved. The app's screens, voice and gestures are described in [docs/ux.md](docs/ux.md). The protections are in [docs/threat-model.md](docs/threat-model.md).
 
 ## Correct the distances for a phone
 

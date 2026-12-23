@@ -1,13 +1,19 @@
 """The whole chain for one image: detect, track, measure, judge, announce."""
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 
 from basira.application.announcer import Announcer
 from basira.application.distance import DistanceMeter, DistanceSmoother
 from basira.application.frame_result import AssessedObject, FrameResult
 from basira.application.ports import Image, ObjectDetector, ObjectTracker
-from basira.domain.detection import TrackedObject
+from basira.domain.detection import (
+    Detection,
+    MeasuredDetection,
+    TrackedDetection,
+    TrackedObject,
+)
 from basira.domain.hazard import RiskLevel
 
 
@@ -33,14 +39,13 @@ class FrameProcessor:
         self._smoother = smoother
         self._announcer = announcer
         self._timer = timer
+        self._tracking = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tracker")
 
     def process(self, image: Image, *, captured_at_ms: int) -> FrameResult:
         moments = [self._timer()]
         detections = self._detector.detect(image)
         moments.append(self._timer())
-        followed = self._tracker.update(image, detections)
-        moments.append(self._timer())
-        measured = self._meter.measure(image, [item.detection for item in followed])
+        followed, measured = self._follow_and_measure(image, detections)
         moments.append(self._timer())
 
         objects = []
@@ -68,7 +73,19 @@ class FrameProcessor:
             step_s={
                 step: end - start
                 for step, start, end in zip(
-                    ("detect", "track", "distance", "risk"), moments, moments[1:], strict=False
+                    ("detect", "track_and_distance", "risk"), moments, moments[1:], strict=False
                 )
             },
         )
+
+    def _follow_and_measure(
+        self, image: Image, detections: Sequence[Detection]
+    ) -> tuple[Sequence[TrackedDetection], Sequence[MeasuredDetection]]:
+        """Track on the CPU while the GPU estimates the depth: neither needs the other."""
+        if not detections:
+            # The tracker must still see this image, to count how long an object is missing.
+            return self._tracker.update(image, detections), []
+        tracking = self._tracking.submit(self._tracker.update, image, detections)
+        depth = self._meter.depth_of(image)
+        followed = tracking.result()
+        return followed, self._meter.measure_on(depth, [item.detection for item in followed])

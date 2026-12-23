@@ -7,6 +7,7 @@ import secrets
 import socket
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from statistics import fmean
 
@@ -15,7 +16,6 @@ import uvicorn
 
 from basira.application.analyze_video import AnalysisReport, VideoClock, analyze_video
 from basira.application.errors import UserError
-from basira.application.process_frame import FrameProcessor
 from basira.application.sampling import sample
 from basira.bootstrap import (
     build_clip_measurer,
@@ -39,11 +39,18 @@ from basira.infrastructure.settings import (
     load_server_settings,
     save_phone,
 )
+from basira.infrastructure.video.demo import DemoFeed, ShownProcessor, open_demo_window
 from basira.infrastructure.video.phrases import phrase_of
 from basira.infrastructure.video.reader import VideoReader
 from basira.infrastructure.video.subtitles import Subtitles
 from basira.infrastructure.video.writer import AnnotatedVideoWriter
 from basira.infrastructure.web.app import create_app
+from basira.infrastructure.web.certificate import (
+    VALID_FOR,
+    create_certificate,
+    find_certificate,
+)
+from basira.infrastructure.web.session import SessionProcessor
 
 _BACKEND_DIR = Path(__file__).parents[2]
 _CONFIG_DIR = _BACKEND_DIR / "config"
@@ -51,6 +58,7 @@ _PHONES_DIR = _CONFIG_DIR / "phones"
 _MODELS_DIR = _BACKEND_DIR / "models"
 # The phone app, built by `npm --prefix frontend run build`.
 _PAGE_DIR = _BACKEND_DIR.parent / "frontend" / "dist"
+_CERTIFICATE_DIR = _BACKEND_DIR.parent / "certificates"
 
 _PHONE_NAME = re.compile(r"[a-z0-9-]+")
 # 1.5m.mp4, or 1,5m.mp4 as written in French.
@@ -90,9 +98,11 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--phone", required=True, help="a short name, like pixel-8")
     serve = commands.add_parser("serve", help="start the live server for the phone")
     serve.add_argument("--phone", help="correct the distances for this phone")
-    serve.add_argument("--cert", type=Path, help="HTTPS certificate, needed to open to the Wi-Fi")
-    serve.add_argument("--key", type=Path, help="private key of the certificate")
+    serve.add_argument("--wifi", action="store_true", help="open to the phone, with HTTPS")
+    serve.add_argument("--demo", action="store_true", help="show what the AI sees on this laptop")
     serve.set_defaults(run=_serve)
+    certificate = commands.add_parser("certificate", help="make the HTTPS certificate of the phone")
+    certificate.set_defaults(run=_certificate)
     for command in (analyze, calibrate, check, serve):
         command.add_argument("--profile", choices=["gpu", "cpu"], default="gpu")
     return parser
@@ -161,12 +171,12 @@ def _log_report(report: AnalysisReport, output: Path, *, with_distance: bool) ->
 
 
 def _serve(arguments: argparse.Namespace) -> None:
-    if (arguments.cert is None) != (arguments.key is None):
-        raise UserError("give both --cert and --key, or neither")
-    https = arguments.cert is not None
-    for path in (arguments.cert, arguments.key):
-        if path is not None and not path.is_file():
-            raise UserError(f"file not found: {path}")
+    # Without HTTPS the video would travel unencrypted, so the server stays on this laptop.
+    address = "127.0.0.1"
+    certificate = None
+    if arguments.wifi:
+        address = _local_network_address()
+        certificate = find_certificate(_CERTIFICATE_DIR, address, now=datetime.now(UTC))
     # Checked before loading the models, so the answer is quick.
     if not (_PAGE_DIR / "index.html").is_file():
         raise UserError("the phone app is not built: run `npm --prefix frontend run build` first")
@@ -185,8 +195,20 @@ def _serve(arguments: argparse.Namespace) -> None:
     detector = build_detector(profile.detector, catalog, _MODELS_DIR)
     estimator = build_depth_estimator(profile.depth, catalog, _MODELS_DIR)
 
-    def new_processor() -> FrameProcessor:
-        return build_frame_processor(
+    feed = None
+    if arguments.demo:
+        feed = DemoFeed(
+            subtitles=Subtitles(
+                duration_ms=pipeline.subtitles.duration_ms, with_distance=correction is not None
+            ),
+            note="DEMO" if correction else "DEMO - UNCALIBRATED DISTANCES",
+            clock=SystemClock(),
+            stale_ms=settings.demo_stale_ms,
+        )
+        open_demo_window(feed)
+
+    def new_processor() -> SessionProcessor:
+        processor = build_frame_processor(
             detector=detector,
             tracker=build_tracker(pipeline.tracker),
             estimator=estimator,
@@ -195,11 +217,9 @@ def _serve(arguments: argparse.Namespace) -> None:
             correction=correction,
             clock=SystemClock(),
         )
+        return processor if feed is None else ShownProcessor(processor, feed)
 
-    # Without HTTPS the video would travel unencrypted, so the server stays on this laptop.
-    host = "0.0.0.0" if https else "127.0.0.1"  # noqa: S104  # all addresses only with HTTPS
-    address = _local_network_address() if https else "127.0.0.1"
-    scheme = "https" if https else "http"
+    scheme = "http" if certificate is None else "https"
     origin = f"{scheme}://{address}:{settings.port}"
     token = secrets.token_urlsafe(32)
     app = create_app(
@@ -211,18 +231,19 @@ def _serve(arguments: argparse.Namespace) -> None:
         clock=SystemClock(),
         page_dir=_PAGE_DIR,
     )
-    if not https:
-        _logger.warning("no certificate: only this laptop can connect. See docs/threat-model.md")
+    if certificate is None:
+        _logger.warning("without --wifi, only this laptop can connect. See docs/phone-setup.md")
     if correction is None:
         _logger.warning("no --phone: the phone will not say distances")
     _show_pairing(f"{origin}/#token={token}")
     uvicorn.Server(
         uvicorn.Config(
             app,
-            host=host,
+            # Only the Wi-Fi card, not the virtual networks of WSL or VMware.
+            host=address,
             port=settings.port,
-            ssl_certfile=str(arguments.cert) if https else None,
-            ssl_keyfile=str(arguments.key) if https else None,
+            ssl_certfile=str(certificate.certificate) if certificate else None,
+            ssl_keyfile=str(certificate.key) if certificate else None,
             ws_max_size=settings.frames.max_bytes + 1024,
             server_header=False,
             proxy_headers=False,
@@ -231,6 +252,20 @@ def _serve(arguments: argparse.Namespace) -> None:
             timeout_graceful_shutdown=3,
         )
     ).run()
+
+
+def _certificate(_: argparse.Namespace) -> None:
+    address = _local_network_address()
+    now = datetime.now(UTC)
+    try:
+        files = find_certificate(_CERTIFICATE_DIR, address, now=now)
+    except UserError:
+        files = create_certificate(_CERTIFICATE_DIR, address, now=now)
+        _logger.info("new certificate for %s, valid for %d days", address, VALID_FOR.days)
+    else:
+        # A new one would make the phone refuse the laptop until it is installed again.
+        _logger.info("the certificate for %s is still valid: nothing changed", address)
+    _logger.info("copy this file to the phone, and only this one: %s", files.for_phone)
 
 
 def _show_pairing(address: str) -> None:

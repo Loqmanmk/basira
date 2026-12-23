@@ -221,6 +221,7 @@ class ServerSettings(_Settings):
     idle_timeout_ms: int = Field(gt=0)
     max_messages_per_second: int = Field(ge=1)
     heartbeat_ms: int = Field(gt=0)
+    demo_stale_ms: int = Field(gt=0)
     frames: FrameLimitSettings
 
 

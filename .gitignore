@@ -6,6 +6,7 @@
 *.key
 *.crt
 *.p12
+/certificates/
 
 # Private media: camera frames and recordings never go to Git
 *.mp4

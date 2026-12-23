@@ -21,17 +21,12 @@ def started(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[uvicorn.Con
     page.mkdir()
     (page / "index.html").write_text("<!doctype html><title>Basira</title>", encoding="utf-8")
     monkeypatch.setattr(cli, "_PAGE_DIR", page)
+    monkeypatch.setattr(cli, "_CERTIFICATE_DIR", tmp_path / "certificates")
     monkeypatch.setattr(cli, "build_detector", lambda *_: FakeDetector())
     monkeypatch.setattr(cli, "build_depth_estimator", lambda *_: FakeDepthEstimator())
     monkeypatch.setattr(cli, "_local_network_address", lambda: "192.168.1.20")
     monkeypatch.setattr(uvicorn.Server, "run", lambda server, *_: configs.append(server.config))
     return configs
-
-
-def certificate(tmp_path: Path) -> list[str]:
-    (tmp_path / "cert.pem").write_text("certificate", encoding="utf-8")
-    (tmp_path / "key.pem").write_text("key", encoding="utf-8")
-    return ["--cert", str(tmp_path / "cert.pem"), "--key", str(tmp_path / "key.pem")]
 
 
 def test_without_https_only_this_laptop_can_connect(
@@ -49,12 +44,48 @@ def test_without_https_only_this_laptop_can_connect(
 def test_with_https_the_phone_on_the_wifi_can_connect(
     started: list[uvicorn.Config], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert cli.main(["serve", *certificate(tmp_path)]) == 0
+    assert cli.main(["certificate"]) == 0
+    assert cli.main(["serve", "--wifi"]) == 0
 
     [config] = started
-    assert config.host == "0.0.0.0"  # noqa: S104  # allowed only with HTTPS
-    assert config.ssl_certfile == str(tmp_path / "cert.pem")
+    assert config.host == "192.168.1.20", "the Wi-Fi card only, never every network"
+    assert config.ssl_certfile == str(tmp_path / "certificates" / "laptop.pem")
     assert "https://192.168.1.20:8443/#token=" in capsys.readouterr().out
+
+
+def test_the_wifi_stays_closed_without_a_certificate(
+    started: list[uvicorn.Config], caplog: pytest.LogCaptureFixture
+) -> None:
+    assert cli.main(["serve", "--wifi"]) == 1
+
+    assert started == []
+    assert "basira certificate" in caplog.text
+
+
+def test_a_valid_certificate_is_kept(
+    started: list[uvicorn.Config], tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A new one would make the phone refuse the laptop until it is installed again."""
+    file = tmp_path / "certificates" / "basira-phone.crt"
+    with caplog.at_level(logging.INFO):
+        cli.main(["certificate"])
+        first = file.read_bytes()
+        cli.main(["certificate"])
+
+    assert file.read_bytes() == first
+    assert str(file) in caplog.text
+
+
+def test_the_demo_screen_opens_only_when_asked(
+    started: list[uvicorn.Config], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[object] = []
+    monkeypatch.setattr(cli, "open_demo_window", opened.append)
+
+    cli.main(["serve"])
+    assert opened == []
+    cli.main(["serve", "--demo"])
+    assert len(opened) == 1
 
 
 def test_the_server_reveals_little_and_refuses_huge_messages(
@@ -87,28 +118,6 @@ def test_the_pairing_code_is_new_each_time_and_never_logged(
     assert codes[0] != codes[1]
     assert len(codes[0]) >= 40, "about 256 random bits"
     assert all(code not in caplog.text for code in codes)
-
-
-@pytest.mark.parametrize("missing", ["--cert", "--key"])
-def test_half_a_certificate_is_refused(
-    started: list[uvicorn.Config], tmp_path: Path, missing: str
-) -> None:
-    options = certificate(tmp_path)
-    index = options.index(missing)
-    del options[index : index + 2]
-
-    assert cli.main(["serve", *options]) == 1
-    assert started == []
-
-
-def test_a_missing_certificate_file_is_refused(
-    started: list[uvicorn.Config], tmp_path: Path
-) -> None:
-    options = certificate(tmp_path)
-    (tmp_path / "key.pem").unlink()
-
-    assert cli.main(["serve", *options]) == 1
-    assert started == []
 
 
 @pytest.mark.parametrize("phone", [None, "my-phone"])

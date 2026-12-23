@@ -1,5 +1,7 @@
 """The whole chain with fake models: from what the camera sees to the alert."""
 
+import threading
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +13,7 @@ from basira.application.ports import DepthMap, Image
 from basira.application.process_frame import FrameProcessor
 from basira.bootstrap import build_frame_processor
 from basira.domain.calibration import DistanceCorrection
-from basira.domain.detection import Detection, ObjectClass
+from basira.domain.detection import Detection, ObjectClass, TrackedDetection
 from basira.domain.geometry import BoundingBox, Zone
 from basira.domain.hazard import RiskLevel
 from basira.infrastructure.settings import load_distance_settings, load_risk_settings
@@ -100,8 +102,63 @@ def test_the_correction_of_the_phone_changes_the_decision() -> None:
 def test_every_step_is_timed() -> None:
     result = Street().next_image(5.0, seen(ObjectClass.CAR))
 
-    assert list(result.step_s) == ["detect", "track", "distance", "risk"]
+    assert list(result.step_s) == ["detect", "track_and_distance", "risk"]
     assert all(seconds >= 0 for seconds in result.step_s.values())
+
+
+def _processor_with(
+    tracker: FakeTracker,
+    depth: FakeDepthEstimator,
+    detections: Sequence[Detection] = (seen(ObjectClass.CAR),),
+) -> FrameProcessor:
+    return build_frame_processor(
+        detector=FakeDetector(detections),
+        tracker=tracker,
+        estimator=depth,
+        risk=load_risk_settings(CONFIG_DIR / "risk.yaml"),
+        distance=load_distance_settings(CONFIG_DIR / "distance.yaml"),
+        correction=None,
+        clock=FakeClock(),
+    )
+
+
+def test_tracking_and_depth_work_at_the_same_time() -> None:
+    """They do not need each other, and waiting for both in turn makes every alert later."""
+    # Each side waits for the other one: in turn, the first would wait for nothing and fail.
+    meeting = threading.Barrier(2, timeout=5)
+
+    class MeetingTracker(FakeTracker):
+        def update(self, image: Image, detections: Sequence[Detection]) -> list[TrackedDetection]:
+            meeting.wait()
+            return super().update(image, detections)
+
+    class MeetingDepth(FakeDepthEstimator):
+        def estimate(self, image: Image) -> DepthMap:
+            meeting.wait()
+            return super().estimate(image)
+
+    result = _processor_with(MeetingTracker(), MeetingDepth(5.0)).process(IMAGE, captured_at_ms=0)
+
+    assert [item.tracked.distance_m for item in result.objects] == [5.0]
+
+
+def test_a_failing_tracker_is_never_hidden() -> None:
+    class BrokenTracker(FakeTracker):
+        def update(self, image: Image, detections: Sequence[Detection]) -> list[TrackedDetection]:
+            raise RuntimeError("tracker stopped")
+
+    with pytest.raises(RuntimeError, match="tracker stopped"):
+        _processor_with(BrokenTracker(), FakeDepthEstimator()).process(IMAGE, captured_at_ms=0)
+
+
+def test_an_empty_street_needs_no_depth() -> None:
+    class NoDepth(FakeDepthEstimator):
+        def estimate(self, image: Image) -> DepthMap:
+            raise AssertionError("nothing to measure")
+
+    processor = _processor_with(FakeTracker(), NoDepth(), detections=[])
+
+    assert processor.process(IMAGE, captured_at_ms=0).objects == []
 
 
 def test_an_empty_street_is_silent() -> None:

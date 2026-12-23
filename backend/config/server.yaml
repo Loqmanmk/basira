@@ -12,6 +12,8 @@ idle_timeout_ms: 10000
 max_messages_per_second: 15
 # Sent when nothing else was sent for this long, so the phone knows the laptop is alive.
 heartbeat_ms: 500
+# The demo screen hides the last image after this long without a new one, like the phone does.
+demo_stale_ms: 1500
 
 frames:
   max_bytes: 1048576

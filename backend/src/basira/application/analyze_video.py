@@ -72,10 +72,10 @@ def analyze_video(
         frame_count=len(steps_s),
         objects_by_class=Counter(first_names.values()),
         alerts=alerts,
-        steps_ms={step: _duration_ms([times[step] for times in steps_s]) for step in steps_s[0]},
+        steps_ms={step: duration_ms([times[step] for times in steps_s]) for step in steps_s[0]},
     )
 
 
-def _duration_ms(seconds: list[float]) -> Duration:
+def duration_ms(seconds: list[float]) -> Duration:
     milliseconds = np.array(seconds) * _MS_PER_S
     return Duration(mean=float(milliseconds.mean()), p95=float(np.percentile(milliseconds, 95)))
