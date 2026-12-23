@@ -38,6 +38,8 @@ export const spoken = {
   allGood: "Assistance active. Tout fonctionne.",
   stopped: "Assistance arrêtée.",
   lost: "Connexion perdue. Assistance en pause.",
+  notFound:
+    "Ordinateur introuvable. Vérifiez que Basira est lancé sur l'ordinateur. Je continue à chercher.",
   tilt: "Inclinez le téléphone vers le haut.",
   dark: "Trop sombre. Détection limitée.",
   covered: "Caméra masquée.",
@@ -98,7 +100,8 @@ export const screen = {
   pausedTitle: "En pause",
   paused: "Pause",
   lost: "Connexion perdue",
-  retrying: "Je réessaie toutes les deux secondes",
+  notFound: "Ordinateur introuvable",
+  retrying: "Je réessaie",
   problem: "Problème",
   settings: "Réglages",
   back: "Retour",

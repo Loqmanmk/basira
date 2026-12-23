@@ -53,6 +53,51 @@ def test_with_https_the_phone_on_the_wifi_can_connect(
     assert "https://192.168.1.20:8443/#token=" in capsys.readouterr().out
 
 
+def _code(text: str) -> str | None:
+    return text.split("#token=")[1].split()[0] if "#token=" in text else None
+
+
+def test_the_phone_scans_once_then_connects_without_a_code(
+    started: list[uvicorn.Config],
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    cli.main(["certificate"])
+    with caplog.at_level(logging.DEBUG):
+        cli.main(["serve", "--wifi"])
+        code = _code(capsys.readouterr().out)
+        assert code is not None
+
+        cli.main(["serve", "--wifi"])
+        assert _code(capsys.readouterr().out) is None, "not shown again to people nearby"
+        cli.main(["serve", "--wifi", "--pair"])
+        assert _code(capsys.readouterr().out) == code, "shown again only when asked"
+
+    assert code not in caplog.text
+    app = started[1].app
+    with (
+        TestClient(app) as client,  # type: ignore[arg-type]  # uvicorn types any ASGI app loosely
+        client.websocket_connect("/ws", headers={"origin": "https://192.168.1.20:8443"}) as socket,
+    ):
+        socket.send_text(json.dumps({"type": "hello", "version": 1, "token": code}))
+        assert json.loads(socket.receive_text())["type"] == "ready"
+
+
+def test_a_forgotten_phone_must_scan_again(
+    started: list[uvicorn.Config], capsys: pytest.CaptureFixture[str]
+) -> None:
+    cli.main(["certificate"])
+    cli.main(["serve", "--wifi"])
+    before = _code(capsys.readouterr().out)
+
+    assert cli.main(["forget-phone"]) == 0
+    cli.main(["serve", "--wifi"])
+
+    after = _code(capsys.readouterr().out)
+    assert after is not None
+    assert after != before
+
+
 def test_the_wifi_stays_closed_without_a_certificate(
     started: list[uvicorn.Config], caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -100,7 +145,7 @@ def test_the_server_reveals_little_and_refuses_huge_messages(
     assert config.ws_max_size < 2 * 1024 * 1024
 
 
-def test_the_pairing_code_is_new_each_time_and_never_logged(
+def test_on_the_laptop_the_code_is_new_each_time_and_never_logged(
     started: list[uvicorn.Config],
     capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,

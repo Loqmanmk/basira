@@ -1,19 +1,20 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { loadSettings, saveSettings, DEFAULT_SETTINGS } from "../src/features/settings/settings";
-import { readPairingCode, socketAddress } from "../src/services/pairing";
+import { readPairingCode, rememberCode, socketAddress } from "../src/services/pairing";
 import { openConnection } from "../src/services/socket";
 
 describe("the pairing code", () => {
   const code = "A".repeat(43);
 
   test("is read from the part after #, then removed from the address bar", () => {
-    const replaceState = vi.fn();
+    // As in a real browser: the address changes at once when the history is replaced.
+    const location = { hash: `#token=${code}`, pathname: "/", search: "" };
+    const replaceState = vi.fn(() => {
+      location.hash = "";
+    });
 
-    const found = readPairingCode(
-      { hash: `#token=${code}`, pathname: "/", search: "" },
-      { replaceState },
-    );
+    const found = readPairingCode(location, { replaceState });
 
     expect(found).toBe(code);
     expect(replaceState).toHaveBeenCalledWith(null, "", "/");
@@ -27,6 +28,27 @@ describe("the pairing code", () => {
     expect(readPairingCode({ hash, pathname: "/", search: "" }, { replaceState: vi.fn() })).toBe(
       null,
     );
+  });
+
+  test("a scanned code is remembered for the next visits, and a new scan replaces it", () => {
+    const kept = new Map<string, string>();
+    const store = {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => kept.set(key, value),
+    };
+    const other = "B".repeat(43);
+
+    expect(rememberCode(store, null)).toBe(null);
+    expect(rememberCode(store, code)).toBe(code);
+    expect(rememberCode(store, null)).toBe(code);
+    expect(rememberCode(store, other)).toBe(other);
+    expect(rememberCode(store, null)).toBe(other);
+  });
+
+  test("a damaged remembered code is not used", () => {
+    const store = { getItem: () => "<script>", setItem: vi.fn() };
+
+    expect(rememberCode(store, null)).toBe(null);
   });
 
   test("the socket address follows the page: secure page, secure socket", () => {

@@ -60,7 +60,7 @@ npm --prefix frontend run build
 uv run --project backend basira serve
 ```
 
-It shows a QR code with a pairing code that changes at each start. Without `--wifi`, only this laptop can connect. **To connect a phone, follow [docs/phone-setup.md](docs/phone-setup.md)**, which sets up HTTPS. `--demo` opens a window on the laptop with what the AI sees and what the phone says; nothing is saved. The app's screens, voice and gestures are described in [docs/ux.md](docs/ux.md). The protections are in [docs/threat-model.md](docs/threat-model.md).
+Without `--wifi`, only this laptop can connect. **To connect a phone, follow [docs/phone-setup.md](docs/phone-setup.md)**, which sets up HTTPS. The phone scans a code once, then opens Basira from its icon. `--demo` opens a window on the laptop with what the AI sees and what the phone says; nothing is saved. The app's screens, voice and gestures are described in [docs/ux.md](docs/ux.md). The protections are in [docs/threat-model.md](docs/threat-model.md).
 
 ## Correct the distances for a phone
 

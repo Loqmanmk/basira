@@ -11,7 +11,12 @@ export type SessionState =
   | { readonly kind: "requestingCamera"; readonly hasToken: boolean }
   | { readonly kind: "connecting"; readonly hasToken: boolean }
   | { readonly kind: "active"; readonly hasToken: boolean; readonly distancesCalibrated: boolean }
-  | { readonly kind: "reconnecting"; readonly hasToken: boolean }
+  | {
+      readonly kind: "reconnecting";
+      readonly hasToken: boolean;
+      /** False when the laptop never answered since the start: it is probably off. */
+      readonly laptopFound: boolean;
+    }
   | { readonly kind: "error"; readonly hasToken: boolean; readonly reason: ErrorReason };
 
 export type SessionEvent =
@@ -60,12 +65,13 @@ export function reduce(state: SessionState, event: SessionEvent): SessionState {
       return state;
     case "connecting":
     case "reconnecting":
+      if (event.type === "silence") return paused(state);
       if (event.type === "connected") {
         return { kind: "active", hasToken, distancesCalibrated: event.distancesCalibrated };
       }
       return event.type === "closed" ? afterClose(state, event.code) : state;
     case "active":
-      if (event.type === "silence") return { kind: "reconnecting", hasToken };
+      if (event.type === "silence") return paused(state);
       return event.type === "closed" ? afterClose(state, event.code) : state;
   }
 }
@@ -82,5 +88,11 @@ function afterClose(state: SessionState, code: number): SessionState {
     return { kind: "error", hasToken: state.hasToken, reason };
   }
   // A lost network, a silent phone or a stopping server: try again, and say so, even at the start.
-  return { kind: "reconnecting", hasToken: state.hasToken };
+  return paused(state);
+}
+
+function paused(state: SessionState): SessionState {
+  const laptopFound =
+    state.kind === "active" || (state.kind === "reconnecting" && state.laptopFound);
+  return { kind: "reconnecting", hasToken: state.hasToken, laptopFound };
 }

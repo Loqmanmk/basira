@@ -61,15 +61,17 @@ function viewOf(state: SessionState, lastPhrase: string | null): View {
         hint: words.holdToStop,
         label: `${words.activeTitle}. Touchez pour entendre l'état. ${words.holdToStop}.`,
       };
-    case "reconnecting":
+    case "reconnecting": {
+      const problem = state.laptopFound ? words.lost : words.notFound;
       return {
         title: words.pausedTitle,
         shape: "broken",
         disc: words.paused,
-        say: words.lost,
+        say: problem,
         hint: words.retrying,
-        label: `${words.lost}. Assistance en pause. ${words.holdToStop}.`,
+        label: `${problem}. Assistance en pause. ${words.holdToStop}.`,
       };
+    }
     case "error": {
       const error = errors[state.reason];
       return {

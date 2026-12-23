@@ -229,6 +229,52 @@ describe("never fail silently", () => {
     expect(world.feedback.cues.at(-1)).toBe("back");
   });
 
+  test("a laptop that is off is said, and found again when it starts", async () => {
+    const world = setup();
+    world.assistant.start();
+    await settle();
+
+    world.laptop.closes(1006);
+    await settle();
+    expect(world.speaker.spoken.at(-1)).toContain("Ordinateur introuvable");
+    world.assistant.tap();
+    expect(world.speaker.spoken.at(-1)).toContain("Ordinateur introuvable");
+
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(world.laptop.opened).toBe(2);
+    world.laptop.says({ type: "ready", distancesCalibrated: false });
+    await settle();
+    expect(world.speaker.spoken.at(-1)).toBe("Assistance active.");
+  });
+
+  test("a laptop that never answers is said too, and each try ends", async () => {
+    const world = setup();
+    world.assistant.start();
+    await settle();
+
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(world.speaker.spoken.at(-1)).toContain("Ordinateur introuvable");
+    expect(world.laptop.closed).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(world.laptop.opened).toBe(2);
+    await vi.advanceTimersByTimeAsync(7200);
+    expect(world.laptop.opened).toBe(3);
+  });
+
+  test("the waiting time of the connection does not cut a working session", async () => {
+    const world = setup();
+    await startActive(world);
+
+    for (let step = 0; step < 14; step += 1) {
+      await vi.advanceTimersByTimeAsync(500);
+      world.laptop.says({ type: "heartbeat" });
+    }
+
+    expect(world.laptop.closed).toBe(0);
+    expect(world.states.at(-1)?.kind).toBe("active");
+  });
+
   test("heartbeats keep the session alive", async () => {
     const world = setup();
     await startActive(world);

@@ -219,3 +219,11 @@ Same day and same setup, with the demo window open: `scripts/benchmark.py --seco
 | Memory of the server | about 1550 MB at the start, 1530 MB at the end |
 
 **Not measured here:** the real phone, its camera, the Wi-Fi and its battery. The same test must be done again with the phone.
+
+## First test with the real phone
+
+Date: 2026-12-23. The author's Android phone, in Chrome, on the home Wi-Fi with HTTPS, sitting at home. The phone connected, and the author was detected as a person in the demo window.
+
+**Not measured yet:** the round trip with the phone, 15 minutes with the phone, the voice and vibration one by one, TalkBack, and any real street.
+
+Later the same day, the app was installed from Chrome ("Installer") on the same phone. Opened from its icon, it said "Assistance active. Tout fonctionne."

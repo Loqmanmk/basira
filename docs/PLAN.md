@@ -442,7 +442,7 @@ git push
 - Inference outside the event loop, with only the newest frame processed.
 - Heartbeat, clean shutdown, `docs/threat-model.md`.
 - Protocol version 1: a `hello` text message with the pairing code, then binary messages made of a 4-byte frame number and one JPEG image. The answers are JSON: `ready`, `result`, `heartbeat`, `error`.
-- Without a certificate, the server listens only on the laptop. HTTPS is tested with a certificate made for the tests; The certificate for the phone comes in phase 8.
+- Without a certificate, the server listens only on the laptop. HTTPS is tested with a certificate made for the tests; the certificate for the phone comes in phase 8.
 
 **Done when:** tests prove that a bad token, wrong origin, oversized image, broken image and excess session are all refused, and that no frame is written to disk.
 
@@ -480,6 +480,7 @@ git push
 - Connect the real phone to the laptop. Write the setup guide for the certificate and the hotspot.
 - Measure each step, then improve the slowest one: image size, depth every N frames, half precision, ONNX or OpenVINO on CPU.
 - Demo screen for the video.
+- Added with the author's agreement: the app is installed from Chrome with its own icon, the phone keeps the pairing code, and a double-click starts the laptop. A separate Android app (APK) is not planned: it would rebuild the camera, the voice and the connection.
 
 **Done when:** a 15-minute session has no crash and no growing delay, and the before and after timings are recorded.
 

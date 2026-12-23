@@ -12,6 +12,8 @@ import { initialState, reduce, type SessionEvent, type SessionState } from "./ma
 /** The laptop answers every image, and sends a heartbeat when idle: silence means trouble. */
 const SILENCE_MS = 1500;
 const RETRY_MS = 2000;
+/** A laptop that is off often gives no answer at all: the phone must not wait in silence. */
+const CONNECT_MS = 5000;
 const WATCH_EVERY_MS = 250;
 /** Above this, the camera mostly sees the ground. To tune with the real phone in phase 8. */
 const MAX_CAMERA_DOWN_DEG = 35;
@@ -70,6 +72,7 @@ export class Assistant {
   private frameId = 0;
   private watch: ReturnType<typeof setInterval> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
+  private attempt: ReturnType<typeof setTimeout> | null = null;
   private readonly dark = new ConditionReporter({
     confirmMs: CHECK_CONFIRM_MS,
     repeatMs: CHECK_REPEAT_MS,
@@ -104,8 +107,12 @@ export class Assistant {
     if (this.state.kind === "active") {
       this.deps.voice.say(spoken.allGood, "interrupt");
     } else if (this.state.kind === "reconnecting") {
-      this.deps.voice.say(spoken.lost, "interrupt");
+      this.sayPaused(this.state.laptopFound);
     }
+  }
+
+  private sayPaused(laptopFound: boolean): void {
+    this.deps.voice.say(laptopFound ? spoken.lost : spoken.notFound, "interrupt");
   }
 
   private dispatch(event: SessionEvent): void {
@@ -137,7 +144,7 @@ export class Assistant {
       case "reconnecting":
         this.dropConnection();
         this.stopWatch();
-        this.deps.voice.say(spoken.lost, "interrupt");
+        this.sayPaused(state.laptopFound);
         this.deps.feedback.cue("lost");
         this.scheduleRetry();
         return;
@@ -182,6 +189,7 @@ export class Assistant {
       },
       onClosed: (code) => {
         if (generation === this.generation) {
+          this.clearAttempt();
           this.connection = null;
           this.dispatch({ type: "closed", code });
           if (this.state.kind === "reconnecting") {
@@ -190,10 +198,24 @@ export class Assistant {
         }
       },
     });
+    this.attempt = setTimeout(() => {
+      this.attempt = null;
+      this.dropConnection();
+      this.dispatch({ type: "silence" });
+      this.scheduleRetry();
+    }, CONNECT_MS);
+  }
+
+  private clearAttempt(): void {
+    if (this.attempt !== null) {
+      clearTimeout(this.attempt);
+      this.attempt = null;
+    }
   }
 
   private dropConnection(): void {
     this.clearRetry();
+    this.clearAttempt();
     this.generation += 1;
     const connection = this.connection;
     this.connection = null;
@@ -203,6 +225,7 @@ export class Assistant {
   private received(message: ServerMessage): void {
     this.lastMessageAt = Date.now();
     if (message.type === "ready") {
+      this.clearAttempt();
       this.dispatch({ type: "connected", distancesCalibrated: message.distancesCalibrated });
     } else if (message.type === "result" && this.state.kind === "active") {
       if (message.alert !== null) {

@@ -3,7 +3,6 @@
 import argparse
 import logging
 import re
-import secrets
 import socket
 import sys
 from collections.abc import Sequence
@@ -49,6 +48,12 @@ from basira.infrastructure.web.certificate import (
     VALID_FOR,
     create_certificate,
     find_certificate,
+)
+from basira.infrastructure.web.pairing import (
+    Pairing,
+    forget_pairing_code,
+    load_pairing_code,
+    new_code,
 )
 from basira.infrastructure.web.session import SessionProcessor
 
@@ -100,7 +105,10 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--phone", help="correct the distances for this phone")
     serve.add_argument("--wifi", action="store_true", help="open to the phone, with HTTPS")
     serve.add_argument("--demo", action="store_true", help="show what the AI sees on this laptop")
+    serve.add_argument("--pair", action="store_true", help="show the code of the phone again")
     serve.set_defaults(run=_serve)
+    forget = commands.add_parser("forget-phone", help="cancel the pairing of the phone")
+    forget.set_defaults(run=_forget_phone)
     certificate = commands.add_parser("certificate", help="make the HTTPS certificate of the phone")
     certificate.set_defaults(run=_certificate)
     for command in (analyze, calibrate, check, serve):
@@ -221,10 +229,15 @@ def _serve(arguments: argparse.Namespace) -> None:
 
     scheme = "http" if certificate is None else "https"
     origin = f"{scheme}://{address}:{settings.port}"
-    token = secrets.token_urlsafe(32)
+    # The phone keeps its code. On this laptop only, a new one each time costs nothing.
+    pairing = (
+        load_pairing_code(_CERTIFICATE_DIR)
+        if arguments.wifi
+        else Pairing(code=new_code(), is_new=True)
+    )
     app = create_app(
         settings,
-        token=token,
+        token=pairing.code,
         allowed_origins={origin},
         new_processor=new_processor,
         distances_calibrated=correction is not None,
@@ -235,7 +248,11 @@ def _serve(arguments: argparse.Namespace) -> None:
         _logger.warning("without --wifi, only this laptop can connect. See docs/phone-setup.md")
     if correction is None:
         _logger.warning("no --phone: the phone will not say distances")
-    _show_pairing(f"{origin}/#token={token}")
+    if pairing.is_new or arguments.pair:
+        _show_pairing(f"{origin}/#token={pairing.code}")
+    else:
+        # Not shown at each start: the fewer times it is visible, the safer it is.
+        _logger.info("ready: open Basira on the phone. To pair again, use --pair")
     uvicorn.Server(
         uvicorn.Config(
             app,
@@ -266,6 +283,13 @@ def _certificate(_: argparse.Namespace) -> None:
         # A new one would make the phone refuse the laptop until it is installed again.
         _logger.info("the certificate for %s is still valid: nothing changed", address)
     _logger.info("copy this file to the phone, and only this one: %s", files.for_phone)
+
+
+def _forget_phone(_: argparse.Namespace) -> None:
+    if forget_pairing_code(_CERTIFICATE_DIR):
+        _logger.info("phone forgotten. If the server is running, stop it and start it again")
+    else:
+        _logger.info("no phone is paired: nothing changed")
 
 
 def _show_pairing(address: str) -> None:

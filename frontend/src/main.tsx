@@ -12,14 +12,29 @@ import { VoiceQueue } from "./features/alerts/voiceQueue";
 import { BrowserCamera, ScreenKeeper, watchGravity } from "./features/camera/camera";
 import { Assistant } from "./features/session/assistant";
 import { loadSettings } from "./features/settings/settings";
-import { readPairingCode, socketAddress } from "./services/pairing";
+import { readPairingCode, rememberCode, socketAddress } from "./services/pairing";
 import { openConnection } from "./services/socket";
 
 /** A waiting phrase older than this describes the past: it is dropped. */
 const MAX_WAIT_MS = 2000;
 
-const token = readPairingCode(window.location, window.history);
 const store = window.localStorage;
+const token = rememberCode(store, readPairingCode(window.location, window.history));
+
+window.addEventListener("hashchange", () => {
+  // The app was already open when a new code was scanned: start again with it.
+  if (rememberCode(store, readPairingCode(window.location, window.history)) !== token) {
+    window.location.reload();
+  }
+});
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js").catch((error: unknown) => {
+    // The app works without it: only the opening with the laptop off is lost.
+    console.warn("offline start is not available", error);
+  });
+}
+
 const speaker = new WebSpeechSpeaker(
   window.speechSynthesis,
   VOICE_RATES[loadSettings(store).voiceRate],

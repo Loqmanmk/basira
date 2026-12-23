@@ -80,6 +80,15 @@ test("a laptop that cannot be reached at the start is announced, not silent", ()
   expect(play(...STARTED, { type: "closed", code: 1006 }).kind).toBe("reconnecting");
 });
 
+test("the phone knows if the laptop was never found, or was lost during the walk", () => {
+  const closed: SessionEvent = { type: "closed", code: 1006 };
+
+  expect(play(...STARTED, closed, closed)).toMatchObject({ laptopFound: false });
+  expect(play(...STARTED, { type: "silence" })).toMatchObject({ laptopFound: false });
+  expect(play(...ACTIVE, closed, closed)).toMatchObject({ laptopFound: true });
+  expect(play(...ACTIVE, { type: "silence" })).toMatchObject({ laptopFound: true });
+});
+
 describe("no impossible state", () => {
   test("a connection cannot appear before the camera", () => {
     expect(play({ type: "connected", distancesCalibrated: true }).kind).toBe("idle");

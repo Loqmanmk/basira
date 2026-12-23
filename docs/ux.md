@@ -19,7 +19,7 @@ The person who uses Basira does not see the screen. Every rule below comes from 
 
 | Step | What happens | What the phone says |
 |---|---|---|
-| 1 | A helper scans the QR code shown on the laptop | — |
+| 1 | A helper scans the QR code shown on the laptop, **once**, and adds the icon to the home screen | — |
 | 2 | First visit only: the welcome and a short practice | "Bonjour. Je vous signale les dangers devant vous. Je ne remplace pas votre canne. Touchez l'écran pour entendre un exemple." Then a sample alert with its vibration, then: "Pour arrêter, gardez un doigt sur l'écran. Essayez." |
 | 3 | First visit only: before the camera permission | "Basira a besoin de la caméra pour voir la rue. Les images ne sont jamais enregistrées. Touchez l'écran, puis acceptez." |
 | 4 | Main screen, waiting | "Touchez l'écran pour démarrer." |
@@ -49,7 +49,7 @@ idle ──tap──▶ requesting camera ──▶ connecting ──▶ active 
 | requesting camera | empty ring, "Caméra…" | — | — | — |
 | connecting | empty ring, "Connexion…" | "Connexion." | — | stops |
 | active | full saffron disc, "Actif", last alert below | rising two notes, "Assistance active." | says the state | stops |
-| reconnecting | broken coral ring, "Pause" | low double sound, "Connexion perdue. Assistance en pause." | says the state | stops |
+| reconnecting | broken coral ring, "Pause" | low double sound, "Connexion perdue. Assistance en pause." If the laptop never answered since the start (5 s): "Ordinateur introuvable. Vérifiez que Basira est lancé sur l'ordinateur. Je continue à chercher." | says the state | stops |
 | error | pale square, the problem | the problem and **one** action | the action | — |
 
 A state machine allows only these moves. For example, alerts can never be spoken while the session is not active.
@@ -152,7 +152,7 @@ Saved on the phone only. Nothing personal is stored.
 
 ## 9. Privacy and security on the phone
 
-- The pairing code is read from the address, then **removed from the address bar** at once, so it does not stay in the history.
+- The pairing code is read from the address, then **removed from the address bar** at once, so it does not stay in the history. The phone keeps it, so the person never scans again.
 - Images are taken from the camera, compressed, sent, and never stored on the phone.
 - Every message from the laptop is checked before use. A message that does not match the protocol ends the session with an error, never with silence.
 

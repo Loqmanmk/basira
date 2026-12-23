@@ -181,7 +181,16 @@ describe("the main screen", () => {
       /Assistance active/,
       "disc--full",
     ],
-    [{ kind: "reconnecting", hasToken: true }, /Connexion perdue/, "disc--broken"],
+    [
+      { kind: "reconnecting", hasToken: true, laptopFound: true },
+      /Connexion perdue/,
+      "disc--broken",
+    ],
+    [
+      { kind: "reconnecting", hasToken: true, laptopFound: false },
+      /Ordinateur introuvable/,
+      "disc--broken",
+    ],
     [{ kind: "error", hasToken: true, reason: "cameraRefused" }, /Caméra refusée/, "disc--square"],
   ])("each state has its shape and its words", (state, name, shape) => {
     const world = services(true);
