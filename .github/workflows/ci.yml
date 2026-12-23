@@ -38,7 +38,10 @@ jobs:
       - run: uv run mypy
       - run: uv run lint-imports
       - run: uv run pytest --cov=basira.domain --cov-branch --cov-fail-under=90
-      - run: uv run pip-audit --skip-editable
+      # One exception: a crash in Pillow's ImageMath, without a fixed version on 2026-12-23.
+      # Basira never calls ImageMath, and accepts only JPEG images from the phone.
+      # Remove it as soon as Pillow publishes a fix. See docs/threat-model.md.
+      - run: uv run pip-audit --skip-editable --ignore-vuln CVE-2026-137940
 
   frontend:
     runs-on: ubuntu-latest
