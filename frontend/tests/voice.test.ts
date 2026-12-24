@@ -70,15 +70,24 @@ describe("the voice says one thing at a time, the most important first", () => {
     expect(speaker.spoken).toEqual(["Assistance active.", "Poteau devant"]);
   });
 
-  test("information is said only when nothing else is", () => {
+  test("information waits for the end of the current phrase: it is sent only once", () => {
     const { speaker, queue } = setup();
-    queue.say("Passage piéton devant", "ifQuiet");
-    speaker.endCurrent();
-    queue.say("Escalier devant", "wait");
-    queue.say("Panneau stop à droite", "ifQuiet");
+    queue.say("Assistance active.", "interrupt");
+    queue.say("Personne à gauche", "ifFree");
     speaker.endCurrent();
 
-    expect(speaker.spoken).toEqual(["Passage piéton devant", "Escalier devant"]);
+    expect(speaker.spoken).toEqual(["Assistance active.", "Personne à gauche"]);
+  });
+
+  test("information never takes the place of a warning that waits", () => {
+    const { speaker, queue } = setup();
+    queue.say("Assistance active.", "interrupt");
+    queue.say("Escalier devant", "wait");
+    queue.say("Panneau stop à droite", "ifFree");
+    speaker.endCurrent();
+    speaker.endCurrent();
+
+    expect(speaker.spoken).toEqual(["Assistance active.", "Escalier devant"]);
   });
 
   test("a phrase that waited too long is dropped: it describes the past", () => {

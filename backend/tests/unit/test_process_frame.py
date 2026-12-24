@@ -11,6 +11,7 @@ from fakes import FakeClock, FakeDepthEstimator, FakeDetector, FakeTracker
 from basira.application.frame_result import FrameResult
 from basira.application.ports import DepthMap, Image
 from basira.application.process_frame import FrameProcessor
+from basira.application.surroundings import Nearby
 from basira.bootstrap import build_frame_processor
 from basira.domain.calibration import DistanceCorrection
 from basira.domain.detection import Detection, ObjectClass, TrackedDetection
@@ -68,12 +69,23 @@ def test_a_fast_car_becomes_one_urgent_alert() -> None:
     assert 21 < distance_m < 24, "about 3 seconds before contact at 8 m/s"
 
 
-def test_walking_past_a_parked_car_is_silent() -> None:
+def test_walking_past_a_parked_car_is_said_once_without_alarm() -> None:
     street = Street()
 
     results = [street.next_image(6 - 0.14 * i, seen(ObjectClass.CAR, 0.85)) for i in range(35)]
 
-    assert all(result.alert is None for result in results)
+    [alert] = [result.alert for result in results if result.alert is not None]
+    assert (alert.level, alert.zone) == (RiskLevel.INFORMATION, Zone.RIGHT)
+
+
+def test_each_result_tells_what_is_around() -> None:
+    street = Street()
+
+    for _ in range(3):
+        result = street.next_image(6.0, seen(ObjectClass.PERSON, 0.1))
+
+    assert result.alert is None, "too far to speak without being asked"
+    assert result.around == [Nearby(ObjectClass.PERSON, Zone.LEFT, 6.0)]
 
 
 def test_each_object_comes_with_its_confirmed_level() -> None:

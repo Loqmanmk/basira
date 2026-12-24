@@ -6,7 +6,12 @@ from builders import tracked
 from basira.domain.detection import VEHICLES, ObjectClass
 from basira.domain.geometry import BoundingBox, Zone
 from basira.domain.hazard import RiskLevel
-from basira.domain.risk.rules import ApproachingVehicleRule, LandmarkRule, ObstacleRule, Threshold
+from basira.domain.risk.rules import (
+    ApproachingVehicleRule,
+    InformationRule,
+    ObstacleRule,
+    Threshold,
+)
 
 APPROACHING = ApproachingVehicleRule(
     min_closing_speed_mps=2.0,
@@ -21,7 +26,7 @@ OBSTACLE = ObstacleRule(
     warning_distance_m=Threshold(enter=5.0, exit=5.5),
     warn_when_distance_unknown=True,
 )
-LANDMARK = LandmarkRule(
+INFORMATION = InformationRule(
     object_classes=frozenset({ObjectClass.CROSSWALK}),
     zones=frozenset({Zone.CENTER}),
     distance_m=Threshold(enter=5.0, exit=5.5),
@@ -167,7 +172,7 @@ class TestObstacle:
         assert OBSTACLE.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
 
 
-class TestLandmark:
+class TestInformation:
     @pytest.mark.parametrize(
         ("object_class", "distance_m", "zone", "expected"),
         [
@@ -187,11 +192,11 @@ class TestLandmark:
     ) -> None:
         obj = tracked(object_class, distance_m)
 
-        assert LANDMARK.assess(obj, zone, RiskLevel.IGNORE) is expected
+        assert INFORMATION.assess(obj, zone, RiskLevel.IGNORE) is expected
 
     def test_kept_until_the_exit_limit(self) -> None:
         obj = tracked(ObjectClass.CROSSWALK, 5.2)
 
-        level = LANDMARK.assess(obj, Zone.CENTER, RiskLevel.INFORMATION)
+        level = INFORMATION.assess(obj, Zone.CENTER, RiskLevel.INFORMATION)
 
         assert level is RiskLevel.INFORMATION

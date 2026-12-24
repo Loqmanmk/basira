@@ -8,13 +8,14 @@ from basira.application.errors import UserError
 from basira.application.measure_clip import ClipMeasurer
 from basira.application.ports import Clock, DepthEstimator, ObjectDetector, ObjectTracker
 from basira.application.process_frame import FrameProcessor
+from basira.application.surroundings import Surroundings
 from basira.domain.calibration import DistanceCorrection
 from basira.domain.detection import VEHICLES, ObjectClass
 from basira.domain.geometry import Zone, ZoneLimits
 from basira.domain.risk.engine import RiskEngine
 from basira.domain.risk.rules import (
     ApproachingVehicleRule,
-    LandmarkRule,
+    InformationRule,
     ObstacleRule,
     RiskRule,
     Threshold,
@@ -45,8 +46,16 @@ def build_announcer(settings: RiskSettings, clock: Clock) -> Announcer:
         min_sightings_urgent=settings.confirmation.min_sightings_urgent,
         sighting_gap_max_ms=settings.confirmation.sighting_gap_max_ms,
         cooldown_ms=settings.announcement.cooldown_ms,
+        closer_ratio=settings.announcement.closer_ratio,
     )
-    return Announcer(engine=engine, clock=clock, max_age_ms=settings.announcement.max_age_ms)
+    return Announcer(
+        engine=engine,
+        clock=clock,
+        max_age_ms=settings.announcement.max_age_ms,
+        cooldown_ms=settings.announcement.cooldown_ms,
+        calm_gap_ms=settings.announcement.calm_gap_ms,
+        closer_ratio=settings.announcement.closer_ratio,
+    )
 
 
 def build_detector(
@@ -137,6 +146,13 @@ def build_frame_processor(
             min_span_for_speed_ms=smoothing.min_span_for_speed_ms,
         ),
         announcer=build_announcer(risk, clock),
+        surroundings=Surroundings(
+            zone_limits=_zone_limits(risk.zones),
+            min_sightings=risk.confirmation.min_sightings,
+            memory_ms=risk.surroundings.memory_ms,
+            max_distance_m=risk.surroundings.max_distance_m,
+            max_objects=risk.surroundings.max_objects,
+        ),
     )
 
 
@@ -183,16 +199,21 @@ def _build_rules(settings: RiskSettings) -> list[RiskRule]:
             warning_distance_m=_threshold(settings.person.warning_distance_m),
             warn_when_distance_unknown=False,
         ),
-        LandmarkRule(
+        InformationRule(
             object_classes=frozenset({ObjectClass.CROSSWALK}),
             zones=frozenset({Zone.CENTER}),
             distance_m=landmark_distance_m,
         ),
         # A stop sign stands beside the road, so it is useful in every zone.
-        LandmarkRule(
+        InformationRule(
             object_classes=frozenset({ObjectClass.STOP_SIGN}),
             zones=frozenset(Zone),
             distance_m=landmark_distance_m,
+        ),
+        InformationRule(
+            object_classes=VEHICLES | {ObjectClass.PERSON},
+            zones=frozenset({Zone.LEFT, Zone.RIGHT}),
+            distance_m=_threshold(settings.beside.distance_m),
         ),
     ]
 

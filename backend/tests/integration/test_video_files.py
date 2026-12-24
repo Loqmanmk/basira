@@ -9,6 +9,7 @@ from basira.application.errors import UserError
 from basira.application.frame_result import AssessedObject
 from basira.application.ports import Image
 from basira.application.sampling import TimedImage
+from basira.domain.alert import DistanceWords
 from basira.domain.detection import ObjectClass
 from basira.domain.geometry import BoundingBox
 from basira.domain.hazard import RiskLevel
@@ -29,7 +30,7 @@ def read_all(path: Path) -> list[Image]:
 
 
 def subtitles() -> Subtitles:
-    return Subtitles(duration_ms=2000, with_distance=True)
+    return Subtitles(duration_ms=2000, words=DistanceWords.METERS)
 
 
 def gray(height: int = 240, width: int = 320) -> Image:

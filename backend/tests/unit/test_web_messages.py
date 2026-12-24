@@ -7,10 +7,12 @@ import time
 
 import numpy as np
 import pytest
-from builders import alert_for
+from builders import alert_for, frame_result
 from PIL import Image as PillowImage
 from pydantic import ValidationError
 
+from basira.application.surroundings import Nearby
+from basira.domain.alert import DistanceWords
 from basira.domain.detection import ObjectClass
 from basira.domain.geometry import Zone
 from basira.domain.hazard import RiskLevel
@@ -61,28 +63,37 @@ class TestHello:
 
 class TestServerMessages:
     def test_ready_says_if_the_distances_can_be_spoken(self) -> None:
-        assert json.loads(ready_message(distances_calibrated=False)) == {
+        assert json.loads(ready_message(DistanceWords.NEAR)) == {
             "type": "ready",
             "version": 1,
-            "distances_calibrated": False,
+            "distances": "near",
         }
 
     def test_a_result_carries_codes_and_values_not_sentences(self) -> None:
         """The phone builds the sentence, in the language of the person."""
         alert = alert_for(ObjectClass.CAR, RiskLevel.URGENT, Zone.LEFT, 4.25)
 
-        message = json.loads(result_message(7, alert, processing_ms=81.4))
+        message = json.loads(result_message(7, frame_result(alert=alert), processing_ms=81.4))
 
         assert message == {
             "type": "result",
             "version": 1,
             "frame": 7,
             "alert": {"object": "car", "level": "urgent", "zone": "left", "distance_m": 4.25},
+            "around": [],
             "processing_ms": 81,
         }
 
     def test_a_silent_result_has_no_alert(self) -> None:
-        assert json.loads(result_message(8, None, processing_ms=50.0))["alert"] is None
+        assert json.loads(result_message(8, frame_result(), processing_ms=50.0))["alert"] is None
+
+    def test_a_result_tells_what_is_around_even_without_an_alert(self) -> None:
+        result = frame_result(around=[Nearby(ObjectClass.PERSON, Zone.LEFT, 2.5)])
+
+        message = json.loads(result_message(9, result, processing_ms=50.0))
+
+        assert message["alert"] is None
+        assert message["around"] == [{"object": "person", "zone": "left", "distance_m": 2.5}]
 
     def test_a_heartbeat_is_tiny(self) -> None:
         assert json.loads(heartbeat_message()) == {"type": "heartbeat", "version": 1}

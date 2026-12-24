@@ -69,7 +69,15 @@ class ConfirmationSettings(_Settings):
 
 class AnnouncementSettings(_Settings):
     cooldown_ms: int = Field(gt=0)
+    closer_ratio: float = Field(gt=0, lt=1)
+    calm_gap_ms: int = Field(ge=0)
     max_age_ms: int = Field(gt=0)
+
+
+class SurroundingsSettings(_Settings):
+    max_distance_m: float = Field(gt=0)
+    max_objects: int = Field(ge=1)
+    memory_ms: int = Field(gt=0)
 
 
 class RiskSettings(_Settings):
@@ -78,8 +86,10 @@ class RiskSettings(_Settings):
     obstacle: ObstacleSettings
     person: ObstacleSettings
     landmark: LandmarkSettings
+    beside: LandmarkSettings
     confirmation: ConfirmationSettings
     announcement: AnnouncementSettings
+    surroundings: SurroundingsSettings
 
 
 class ModelFile(_Settings):
@@ -167,6 +177,13 @@ class CalibrationSettings(_Settings):
     min_confidence: float = Field(gt=0, lt=1)
 
 
+class LiveSetupSettings(_Settings):
+    fit_distances_m: list[float] = Field(min_length=3)
+    check_distances_m: list[float] = Field(min_length=1)
+    images_per_distance: int = Field(ge=1)
+    timeout_ms: int = Field(gt=0)
+
+
 class DistanceGoalSettings(_Settings):
     min_distance_m: float = Field(gt=0)
     max_distance_m: float = Field(gt=0)
@@ -177,6 +194,7 @@ class DistanceSettings(_Settings):
     region: RegionSettings
     smoothing: SmoothingSettings
     calibration: CalibrationSettings
+    live_setup: LiveSetupSettings
     goal: DistanceGoalSettings
 
 
@@ -188,6 +206,8 @@ class PhoneSettings(_Settings):
     distances_m: list[float]
     depth_model: str
     depth_image_size_px: int
+    mean_error: float | None = Field(default=None, ge=0)
+    """Measured at other distances than the correction. None: never checked."""
 
 
 class TrackerSettings(_Settings):
@@ -241,11 +261,11 @@ def load_phone(path: Path) -> PhoneSettings:
     return PhoneSettings.model_validate(_read_yaml(path))
 
 
-def save_phone(path: Path, phone: PhoneSettings) -> None:
+def save_phone(path: Path, phone: PhoneSettings, *, replace: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    # "x" refuses to replace a correction that may have taken an hour of filming.
-    with path.open("x", encoding="utf-8", newline="\n") as file:
-        file.write("# Written by `basira calibrate`. Film again instead of editing it.\n")
+    # "x" refuses to replace a correction that may have taken an hour of work.
+    with path.open("w" if replace else "x", encoding="utf-8", newline="\n") as file:
+        file.write("# Written by basira. Measure again instead of editing it.\n")
         yaml.safe_dump(phone.model_dump(), file, sort_keys=False)
 
 

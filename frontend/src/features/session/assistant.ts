@@ -3,8 +3,8 @@
  * It talks to the outside world only through small ports, so it is tested without a phone.
  */
 import { errors, spoken } from "../../i18n/fr";
-import { encodeFrame, type Alert, type ServerMessage } from "../../services/protocol";
-import { phraseOf } from "../alerts/phrases";
+import { encodeFrame, type Alert, type Nearby, type ServerMessage } from "../../services/protocol";
+import { describeAround, phraseOf } from "../alerts/phrases";
 import type { Urgency, VoiceQueue } from "../alerts/voiceQueue";
 import { ConditionReporter, cameraDownAngleDeg, lightOf } from "../camera/checks";
 import { initialState, reduce, type SessionEvent, type SessionState } from "./machine";
@@ -12,6 +12,8 @@ import { initialState, reduce, type SessionEvent, type SessionState } from "./ma
 /** The laptop answers every image, and sends a heartbeat when idle: silence means trouble. */
 const SILENCE_MS = 1500;
 const RETRY_MS = 2000;
+/** 10 images per second. The laptop closes the connection above 15, to stop a flood. */
+const MIN_IMAGE_GAP_MS = 100;
 /** A laptop that is off often gives no answer at all: the phone must not wait in silence. */
 const CONNECT_MS = 5000;
 const WATCH_EVERY_MS = 250;
@@ -60,7 +62,7 @@ export interface AssistantDeps {
 const URGENCY: Record<Alert["level"], Urgency> = {
   urgent: "interrupt",
   warning: "wait",
-  information: "ifQuiet",
+  information: "ifFree",
 };
 
 export class Assistant {
@@ -70,6 +72,9 @@ export class Assistant {
   private generation = 0;
   private lastMessageAt = 0;
   private frameId = 0;
+  private lastImageAt = 0;
+  /** `null` until the laptop answers: the phone must not say that it sees nothing. */
+  private around: readonly Nearby[] | null = null;
   private watch: ReturnType<typeof setInterval> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private attempt: ReturnType<typeof setTimeout> | null = null;
@@ -102,10 +107,12 @@ export class Assistant {
     this.dispatch({ type: "stop" });
   }
 
-  /** One touch tells the state, without looking. */
+  /** One touch tells what is around, or what is wrong, without looking. */
   tap(): void {
     if (this.state.kind === "active") {
-      this.deps.voice.say(spoken.allGood, "interrupt");
+      const { around } = this;
+      const answer = around === null ? spoken.active : describeAround(around, this.state.distances);
+      this.deps.voice.say(answer, "interrupt");
     } else if (this.state.kind === "reconnecting") {
       this.sayPaused(this.state.laptopFound);
     }
@@ -138,6 +145,7 @@ export class Assistant {
         this.deps.voice.say(spoken.active, "interrupt");
         this.deps.feedback.cue(before.kind === "reconnecting" ? "back" : "start");
         this.lastMessageAt = Date.now();
+        this.around = null;
         this.startWatch();
         void this.sendNextImage();
         return;
@@ -226,8 +234,9 @@ export class Assistant {
     this.lastMessageAt = Date.now();
     if (message.type === "ready") {
       this.clearAttempt();
-      this.dispatch({ type: "connected", distancesCalibrated: message.distancesCalibrated });
+      this.dispatch({ type: "connected", distances: message.distances });
     } else if (message.type === "result" && this.state.kind === "active") {
+      this.around = message.around;
       if (message.alert !== null) {
         this.announce(message.alert);
       }
@@ -239,9 +248,8 @@ export class Assistant {
     if (this.state.kind !== "active") {
       return;
     }
-    const withDistance = this.state.distancesCalibrated;
     this.deps.feedback.alert(alert);
-    this.deps.voice.say(phraseOf(alert, { withDistance }), URGENCY[alert.level]);
+    this.deps.voice.say(phraseOf(alert, this.state.distances), URGENCY[alert.level]);
   }
 
   /** One image at a time: the next one leaves only after the answer, so nothing waits in line. */
@@ -249,6 +257,13 @@ export class Assistant {
     const connection = this.connection;
     if (this.state.kind !== "active" || connection === null) {
       return;
+    }
+    const waitMs = this.lastImageAt + MIN_IMAGE_GAP_MS - Date.now();
+    if (waitMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      if (!this.isActive() || connection !== this.openedConnection()) {
+        return;
+      }
     }
     const capture = await this.deps.camera.capture();
     // While the camera worked, the person may have stopped, or the connection may have changed:
@@ -258,6 +273,7 @@ export class Assistant {
     }
     this.checkPhone(capture);
     this.frameId = (this.frameId + 1) % 2 ** 32;
+    this.lastImageAt = Date.now();
     connection.send(encodeFrame(this.frameId, capture.jpeg));
   }
 

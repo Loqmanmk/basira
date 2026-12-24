@@ -23,6 +23,15 @@ calibration:
   min_measures_per_clip: 5
   min_confidence: 0.4
 
+# `basira setup-distance`: one person stands at each distance, measured with a tape.
+live_setup:
+  fit_distances_m: [1.0, 2.0, 3.0, 5.0]
+  # Never the same as above: a correction always looks good on the distances that made it.
+  check_distances_m: [1.5, 2.5, 4.0]
+  # About 2 seconds.
+  images_per_distance: 20
+  timeout_ms: 10000
+
 # The goal in docs/PLAN.md: error under 25% between 1 and 5 m.
 goal:
   min_distance_m: 1.0

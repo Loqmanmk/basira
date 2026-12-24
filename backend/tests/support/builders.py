@@ -1,11 +1,13 @@
 """Short ways to build domain objects, so each test shows only what matters to it."""
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 from basira.application.frame_result import AssessedObject, FrameResult
+from basira.application.surroundings import Nearby
 from basira.domain.alert import Alert
 from basira.domain.detection import Detection, ObjectClass, TrackedObject
 from basira.domain.geometry import BoundingBox, Zone
@@ -63,9 +65,14 @@ def write_video(
 
 
 def frame_result(
-    *objects: AssessedObject, alert: Alert | None = None, at_ms: int = 0
+    *objects: AssessedObject,
+    alert: Alert | None = None,
+    around: Sequence[Nearby] = (),
+    at_ms: int = 0,
 ) -> FrameResult:
-    return FrameResult(captured_at_ms=at_ms, objects=list(objects), alert=alert, step_s={})
+    return FrameResult(
+        captured_at_ms=at_ms, objects=list(objects), alert=alert, around=around, step_s={}
+    )
 
 
 def assessed(

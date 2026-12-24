@@ -55,6 +55,7 @@ def test_calibrate_then_check(tmp_path: Path, caplog: pytest.LogCaptureFixture) 
     saved = yaml.safe_load((tmp_path / "phones" / "test-phone.yaml").read_text(encoding="utf-8"))
     assert saved["scale"] == pytest.approx(0.5, abs=0.05)
     assert saved["distances_m"] == [1.0, 2.5, 5.0, 8.0]
+    assert saved["mean_error"] is None
 
     clips = film(tmp_path / "check", {"1.5m.mp4": 1.5, "4m.mp4": 4})
     with caplog.at_level(logging.INFO):
@@ -64,6 +65,8 @@ def test_calibrate_then_check(tmp_path: Path, caplog: pytest.LogCaptureFixture) 
     # Video compression changes the brightness a little, so the numbers are not exactly double.
     assert "| 4.0 | 7.20 | +80% | 4.03 | +1% |" in caplog.text
     assert "goal reached" in caplog.text
+    checked = yaml.safe_load((tmp_path / "phones" / "test-phone.yaml").read_text(encoding="utf-8"))
+    assert 0 <= checked["mean_error"] < 0.1, "the phone may say meters only after this check"
 
 
 def test_check_says_when_the_goal_is_missed(
@@ -131,7 +134,7 @@ def test_an_unknown_phone_is_explained(tmp_path: Path, caplog: pytest.LogCapture
     clips = film(tmp_path / "clips", {"1m.mp4": 1})
 
     assert cli.main(["check-distance", str(clips), "--phone", "other"]) == 1
-    assert "basira calibrate" in caplog.text
+    assert "basira setup-distance" in caplog.text
 
 
 def analyze(

@@ -25,7 +25,7 @@ The person who uses Basira does not see the screen. Every rule below comes from 
 | 4 | Main screen, waiting | "Touchez l'écran pour démarrer." |
 | 5 | The person taps anywhere | "Connexion." then "Assistance active." |
 | 6 | Walking | The alerts, only when needed |
-| 7 | One touch while walking | "Assistance active. Tout fonctionne." (or what is wrong) |
+| 7 | One touch while walking | What is around, the nearest first: "Personne devant, 2 mètres. Voiture à gauche." With nothing: "Assistance active. Rien de détecté." (or what is wrong) |
 | 8 | The person holds a finger for 1 second | A rising tone while held, then "Assistance arrêtée." |
 
 The first tap also unlocks the voice, the sounds and the vibration: Android allows them only after a touch.
@@ -78,6 +78,7 @@ A state machine allows only these moves. For example, alerts can never be spoken
 | Stairs | "Escalier devant, 3 mètres" |
 | Crosswalk | "Passage piéton devant" |
 | Uncalibrated distance (laptop says so) | "Voiture à gauche": **no number** |
+| Distance checked, but with a large error | "Voiture à gauche, proche" under 2 m: **no number** |
 
 **Order, when several alerts come:**
 
@@ -85,7 +86,7 @@ A state machine allows only these moves. For example, alerts can never be spoken
 |---|---|---|---|
 | Urgent | Stops the current phrase and speaks at once | A short high tone, **on the side of the danger** with stereo headphones | Strong: 200 ms, pause, 200 ms |
 | Warning | Waits for the end of the current phrase. Only the newest one waits | None | Short: 80 ms |
-| Information | Spoken only if nothing is being said or waiting | None | None |
+| Information | Waits for the end of the current phrase, but never takes the place of a warning | None | None |
 
 **Directional tone:** with stereo headphones, an urgent danger on the left plays its tone in the left ear, in front in both ears, on the right in the right ear. The ear turns before the words arrive. The phone's own speaker is mono, so there it is a plain tone.
 

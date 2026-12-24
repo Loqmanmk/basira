@@ -114,9 +114,16 @@ For each tracked object:
 | Level | Example | Phone behaviour |
 |---|---|---|
 | Urgent | Vehicle approaching faster than 2 m/s with under 3 s to contact, or an obstacle or person in the centre under 1.5 m | Interrupts speech, strong vibration |
-| Warning | Stairs ahead, pole at 3 m in the centre, person in the centre under 2 m | Speaks when the current phrase ends |
-| Information | Crosswalk ahead, stop sign | Speaks only if nothing else is waiting |
-| Ignore | Parked car to the side, people further than 2 m | Silent |
+| Warning | Stairs ahead, pole at 3 m in the centre, person in the centre under 4 m | Speaks when the current phrase ends |
+| Information | Crosswalk ahead, stop sign, person or vehicle on a side under 2 m | Speaks only if nothing else is waiting |
+| Ignore | Parked car or person on a side further than 2 m, people ahead further than 4 m | Silent, but said if the person touches the screen |
+
+**Changed after the first test with the real phone (December 2026):** the first version was too silent to feel helpful.
+
+- **Said once.** A calm phrase is repeated only when the object is at 60% of the distance or less. An urgent one is repeated every 5 s while the danger stays.
+- **Silence between calm phrases:** 2.5 s, so the person hears the street and each phrase ends.
+- **One touch answers "what is around me?":** up to 3 objects under 8 m, the nearest first. With nothing to say: "Assistance active. Rien de détecté.", never that the way is free.
+- **Meters only after a check.** `basira setup-distance` compares the camera with a tape at 1, 2, 3 and 5 m, then checks at 1.5, 2.5 and 4 m. If the mean error is 25% or more, the phone says "proche" under 2 m, and no number.
 
 **Two cases decided in phase 1:**
 

@@ -21,6 +21,7 @@ from websockets.typing import Origin
 
 from basira.application.frame_result import FrameResult
 from basira.application.ports import Image
+from basira.domain.alert import DistanceWords
 from basira.domain.detection import ObjectClass
 from basira.domain.hazard import RiskLevel
 from basira.infrastructure.clock import SystemClock
@@ -58,7 +59,7 @@ class RunningServer:
             token=TOKEN,
             allowed_origins={self.origin},
             new_processor=CarEverywhere,
-            distances_calibrated=False,
+            distance_words=DistanceWords.NONE,
             clock=SystemClock(),
         )
         self.server = uvicorn.Server(
@@ -128,7 +129,7 @@ def test_the_phone_protocol_works_over_real_encryption(server: RunningServer) ->
         phone.send(struct.pack(">I", 42) + jpeg())
         result = next_of_type(phone, "result")
 
-    assert ready["distances_calibrated"] is False
+    assert ready["distances"] == "none"
     assert result["frame"] == 42
     assert result["alert"] == {
         "object": "car",

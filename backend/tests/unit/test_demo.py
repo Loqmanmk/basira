@@ -5,6 +5,7 @@ from builders import alert_for, frame_result
 
 from basira.application.frame_result import FrameResult
 from basira.application.ports import Image
+from basira.domain.alert import DistanceWords
 from basira.domain.detection import ObjectClass
 from basira.domain.hazard import RiskLevel
 from basira.infrastructure.video.demo import DemoFeed, ShownProcessor
@@ -20,7 +21,7 @@ class HandClock:
 
 
 def feed(clock: HandClock) -> DemoFeed:
-    subtitles = Subtitles(duration_ms=2000, with_distance=False)
+    subtitles = Subtitles(duration_ms=2000, words=DistanceWords.NONE)
     return DemoFeed(subtitles=subtitles, note="DEMO", clock=clock, stale_ms=1500)
 
 

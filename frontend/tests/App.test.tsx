@@ -143,7 +143,7 @@ describe("the main screen", () => {
   test("while working, one touch asks the state and a held finger stops", () => {
     const world = services(true);
     render(<App services={world.fake} />);
-    world.assistant().show({ kind: "active", hasToken: true, distancesCalibrated: true });
+    world.assistant().show({ kind: "active", hasToken: true, distances: "meters" });
     const button = screen.getByRole("button", { name: /Assistance active/ });
 
     fireEvent.pointerDown(button);
@@ -168,7 +168,7 @@ describe("the main screen", () => {
     const world = services(true);
     render(<App services={world.fake} />);
 
-    world.assistant().show({ kind: "active", hasToken: true, distancesCalibrated: true });
+    world.assistant().show({ kind: "active", hasToken: true, distances: "meters" });
     world.assistant().show({ kind: "idle", hasToken: true });
 
     expect(world.screenOn).toEqual([false, true, false]);
@@ -176,11 +176,7 @@ describe("the main screen", () => {
 
   test.each<[SessionState, RegExp, string]>([
     [{ kind: "idle", hasToken: true }, /Démarrer l'assistance/, "disc--ring"],
-    [
-      { kind: "active", hasToken: true, distancesCalibrated: true },
-      /Assistance active/,
-      "disc--full",
-    ],
+    [{ kind: "active", hasToken: true, distances: "meters" }, /Assistance active/, "disc--full"],
     [
       { kind: "reconnecting", hasToken: true, laptopFound: true },
       /Connexion perdue/,
@@ -205,7 +201,7 @@ describe("the main screen", () => {
   test("a helper or TalkBack can also stop with a normal button", () => {
     const world = services(true);
     render(<App services={world.fake} />);
-    world.assistant().show({ kind: "active", hasToken: true, distancesCalibrated: true });
+    world.assistant().show({ kind: "active", hasToken: true, distances: "meters" });
 
     fireEvent.click(screen.getByRole("button", { name: "Arrêter l'assistance" }));
 
@@ -214,7 +210,7 @@ describe("the main screen", () => {
 
   test.each<SessionState>([
     { kind: "idle", hasToken: true },
-    { kind: "active", hasToken: true, distancesCalibrated: true },
+    { kind: "active", hasToken: true, distances: "meters" },
     { kind: "error", hasToken: true, reason: "busy" },
   ])("has no accessibility problem in state %o", async (state) => {
     vi.useRealTimers();

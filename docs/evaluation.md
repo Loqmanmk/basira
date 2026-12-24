@@ -227,3 +227,19 @@ Date: 2026-12-23. The author's Android phone, in Chrome, on the home Wi-Fi with 
 **Not measured yet:** the round trip with the phone, 15 minutes with the phone, the voice and vibration one by one, TalkBack, and any real street.
 
 Later the same day, the app was installed from Chrome ("Installer") on the same phone. Opened from its icon, it said "Assistance active. Tout fonctionne."
+
+## The more talkative alerts
+
+Date: 2026-12-23. After the first test with the real phone, the alerts were too silent. New rules are in `docs/PLAN.md`. The same three stock videos (not filmed with our phone, distances not corrected):
+
+| Video | Length | Alerts | Of which urgent |
+|---|---|---|---|
+| urban-street | 39 s | 5 | 4 |
+| busy-square | 27 s | 6 | 6 |
+| motorbikes | 6 s | 1 | 1 |
+
+**It does not talk all the time, but this is not proof that it says enough.** No pedestrian was announced: on `urban-street` and `busy-square`, the nearest measured person was at 3.5 m, and half of them were beyond 30 m. For the people seen from head to feet, the measured distance is about 1.4 to 1.8 times the distance that their size implies. This is a rough estimate: it supposes a height of 1.7 m and a lens of 40 to 50 degrees, and the real distances are unknown.
+
+**What it means:** before the correction of the phone, somebody at 1 m may be judged at 1.4 to 1.8 m, so alerts come late. `basira setup-distance` measures this for the real phone. Its result is not known yet.
+
+**A bug found on the way:** when the laptop answered very fast, as with nothing in view, the phone could send more than 15 images per second, and the server closed the connection as a flood. The phone now sends at most 10 per second. This was reproduced with a simulated phone and in a test, not seen on the real phone.

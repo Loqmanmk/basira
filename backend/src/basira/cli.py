@@ -1,11 +1,13 @@
 """Commands for the laptop."""
 
 import argparse
+import errno
 import logging
 import re
 import socket
 import sys
-from collections.abc import Sequence
+import threading
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from statistics import fmean
@@ -15,6 +17,8 @@ import uvicorn
 
 from basira.application.analyze_video import AnalysisReport, VideoClock, analyze_video
 from basira.application.errors import UserError
+from basira.application.live_setup import LiveMeasurer, measure_at
+from basira.application.measure_clip import ClipMeasurer
 from basira.application.sampling import sample
 from basira.bootstrap import (
     build_clip_measurer,
@@ -23,12 +27,16 @@ from basira.bootstrap import (
     build_frame_processor,
     build_tracker,
 )
+from basira.domain.alert import DistanceWords
 from basira.domain.calibration import DistanceCorrection, Measure, fit_correction
 from basira.infrastructure.clock import SystemClock
 from basira.infrastructure.settings import (
     DepthSettings,
     DistanceGoalSettings,
+    DistanceSettings,
     PhoneSettings,
+    ProfileSettings,
+    ServerSettings,
     load_distance_settings,
     load_model_catalog,
     load_phone,
@@ -46,6 +54,7 @@ from basira.infrastructure.video.writer import AnnotatedVideoWriter
 from basira.infrastructure.web.app import create_app
 from basira.infrastructure.web.certificate import (
     VALID_FOR,
+    CertificateFiles,
     create_certificate,
     find_certificate,
 )
@@ -101,6 +110,11 @@ def _parser() -> argparse.ArgumentParser:
     for command in (calibrate, check):
         command.add_argument("folder", type=Path, help="clips named by distance, like 1.5m.mp4")
         command.add_argument("--phone", required=True, help="a short name, like pixel-8")
+    setup = commands.add_parser(
+        "setup-distance", help="compare the camera of the phone with a tape, live"
+    )
+    setup.add_argument("--phone", required=True, help="a short name, like pixel-8")
+    setup.set_defaults(run=_setup_distance)
     serve = commands.add_parser("serve", help="start the live server for the phone")
     serve.add_argument("--phone", help="correct the distances for this phone")
     serve.add_argument("--wifi", action="store_true", help="open to the phone, with HTTPS")
@@ -111,7 +125,7 @@ def _parser() -> argparse.ArgumentParser:
     forget.set_defaults(run=_forget_phone)
     certificate = commands.add_parser("certificate", help="make the HTTPS certificate of the phone")
     certificate.set_defaults(run=_certificate)
-    for command in (analyze, calibrate, check, serve):
+    for command in (analyze, calibrate, check, setup, serve):
         command.add_argument("--profile", choices=["gpu", "cpu"], default="gpu")
     return parser
 
@@ -122,9 +136,9 @@ def _analyze(arguments: argparse.Namespace) -> None:
     detector_settings = profile.detector
     if arguments.model is not None:
         detector_settings = detector_settings.model_copy(update={"model": arguments.model})
-    correction = None
-    if arguments.phone is not None:
-        correction = _load_correction(arguments.phone, profile.depth)
+    distance = load_distance_settings(_CONFIG_DIR / "distance.yaml")
+    phone = None if arguments.phone is None else _load_phone(arguments.phone, profile.depth)
+    words = _words_for(phone, distance.goal)
 
     pipeline = load_pipeline_settings(_CONFIG_DIR / "pipeline.yaml")
 
@@ -136,10 +150,8 @@ def _analyze(arguments: argparse.Namespace) -> None:
             arguments.output,
             frames_per_second=min(reader.frames_per_second, pipeline.images_per_second),
             # A number that cannot be trusted must not look like one that can.
-            subtitles=Subtitles(
-                duration_ms=pipeline.subtitles.duration_ms, with_distance=correction is not None
-            ),
-            note=None if correction else "UNCALIBRATED DISTANCES",
+            subtitles=Subtitles(duration_ms=pipeline.subtitles.duration_ms, words=words),
+            note=None if phone else "UNCALIBRATED DISTANCES",
         ) as writer,
     ):
         processor = build_frame_processor(
@@ -147,16 +159,16 @@ def _analyze(arguments: argparse.Namespace) -> None:
             tracker=build_tracker(pipeline.tracker),
             estimator=build_depth_estimator(profile.depth, catalog, _MODELS_DIR),
             risk=load_risk_settings(_CONFIG_DIR / "risk.yaml"),
-            distance=load_distance_settings(_CONFIG_DIR / "distance.yaml"),
-            correction=correction,
+            distance=distance,
+            correction=_correction_of(phone),
             clock=clock,
         )
         images = sample(reader, images_per_second=pipeline.images_per_second)
         report = analyze_video(images, processor, writer, clock)
-    _log_report(report, arguments.output, with_distance=correction is not None)
+    _log_report(report, arguments.output, words)
 
 
-def _log_report(report: AnalysisReport, output: Path, *, with_distance: bool) -> None:
+def _log_report(report: AnalysisReport, output: Path, words: DistanceWords) -> None:
     for alert in report.alerts:
         minutes, seconds = divmod(alert.captured_at_ms / 1000, 60)
         _logger.info(
@@ -164,7 +176,7 @@ def _log_report(report: AnalysisReport, output: Path, *, with_distance: bool) ->
             minutes,
             seconds,
             alert.level.name.lower(),
-            phrase_of(alert, with_distance=with_distance),
+            phrase_of(alert, words),
         )
     found = " ".join(f"{name}={count}" for name, count in report.objects_by_class.most_common())
     _logger.info("different objects: %s", found or "none")
@@ -180,24 +192,19 @@ def _log_report(report: AnalysisReport, output: Path, *, with_distance: bool) ->
 
 def _serve(arguments: argparse.Namespace) -> None:
     # Without HTTPS the video would travel unencrypted, so the server stays on this laptop.
-    address = "127.0.0.1"
-    certificate = None
-    if arguments.wifi:
-        address = _local_network_address()
-        certificate = find_certificate(_CERTIFICATE_DIR, address, now=datetime.now(UTC))
-    # Checked before loading the models, so the answer is quick.
-    if not (_PAGE_DIR / "index.html").is_file():
-        raise UserError("the phone app is not built: run `npm --prefix frontend run build` first")
-
+    address = _local_network_address() if arguments.wifi else "127.0.0.1"
+    certificate = _find_certificate(address) if arguments.wifi else None
     settings = load_server_settings(_CONFIG_DIR / "server.yaml")
+    _check_ready(address, settings.port)
+
     profile = load_profile(_CONFIG_DIR / f"{arguments.profile}.yaml")
     catalog = load_model_catalog(_CONFIG_DIR / "models.yaml")
-    correction = (
-        None if arguments.phone is None else _load_correction(arguments.phone, profile.depth)
-    )
     risk = load_risk_settings(_CONFIG_DIR / "risk.yaml")
     distance = load_distance_settings(_CONFIG_DIR / "distance.yaml")
     pipeline = load_pipeline_settings(_CONFIG_DIR / "pipeline.yaml")
+    phone_name = arguments.phone or _only_phone()
+    phone = None if phone_name is None else _load_phone(phone_name, profile.depth)
+    words = _words_for(phone, distance.goal)
 
     # The models are loaded once and shared. Each session gets its own memory of objects.
     detector = build_detector(profile.detector, catalog, _MODELS_DIR)
@@ -206,10 +213,8 @@ def _serve(arguments: argparse.Namespace) -> None:
     feed = None
     if arguments.demo:
         feed = DemoFeed(
-            subtitles=Subtitles(
-                duration_ms=pipeline.subtitles.duration_ms, with_distance=correction is not None
-            ),
-            note="DEMO" if correction else "DEMO - UNCALIBRATED DISTANCES",
+            subtitles=Subtitles(duration_ms=pipeline.subtitles.duration_ms, words=words),
+            note="DEMO" if phone else "DEMO - UNCALIBRATED DISTANCES",
             clock=SystemClock(),
             stale_ms=settings.demo_stale_ms,
         )
@@ -222,38 +227,142 @@ def _serve(arguments: argparse.Namespace) -> None:
             estimator=estimator,
             risk=risk,
             distance=distance,
-            correction=correction,
+            correction=_correction_of(phone),
             clock=SystemClock(),
         )
         return processor if feed is None else ShownProcessor(processor, feed)
 
+    if certificate is None:
+        _logger.warning("without --wifi, only this laptop can connect. See docs/phone-setup.md")
+    if phone is None:
+        _logger.warning(
+            "no corrected phone: distances are not spoken. Run basira setup-distance, "
+            "or choose one with --phone"
+        )
+    else:
+        _logger.info("phone=%s distances are spoken as: %s", phone_name, words.value)
+    _build_server(
+        address,
+        certificate,
+        settings,
+        new_processor=new_processor,
+        words=words,
+        show_code=arguments.pair,
+    ).run()
+
+
+def _setup_distance(arguments: argparse.Namespace) -> None:
+    path = _new_phone_path(arguments.phone)
+    address = _local_network_address()
+    certificate = _find_certificate(address)
+    settings = load_server_settings(_CONFIG_DIR / "server.yaml")
+    _check_ready(address, settings.port)
+
+    profile = load_profile(_CONFIG_DIR / f"{arguments.profile}.yaml")
+    distance = load_distance_settings(_CONFIG_DIR / "distance.yaml")
+    setup = distance.live_setup
+    live = LiveMeasurer(
+        _build_measurer(profile, distance).measure_image,
+        needed=setup.images_per_distance,
+        timeout_ms=setup.timeout_ms,
+    )
+    server = _build_server(
+        address,
+        certificate,
+        settings,
+        new_processor=lambda: live,
+        words=DistanceWords.NONE,
+        show_code=False,
+    )
+    # The questions need the main thread, for the keyboard and Ctrl+C.
+    serving = threading.Thread(target=server.run, name="server", daemon=True)
+    serving.start()
+    try:
+        _ask("Open Basira on the phone, and touch the screen to start. Then press Enter.")
+        fitted = measure_at(setup.fit_distances_m, ask=_ask, collect=live.collect, tell=_tell)
+        correction = _fit(fitted)
+        checked = measure_at(setup.check_distances_m, ask=_ask, collect=live.collect, tell=_tell)
+    finally:
+        server.should_exit = True
+        serving.join(timeout=5)
+
+    mean_error = _log_errors(checked, correction, distance.goal)
+    _save_correction(path, correction, fitted, profile.depth, mean_error)
+    words = _words_for(load_phone(path), distance.goal)
+    _logger.info("saved. Basira will speak the distances as: %s", words.value)
+
+
+def _ask(question: str) -> None:
+    try:
+        input(f"\n{question} ")
+    except EOFError as error:
+        raise UserError("setup-distance asks questions: run it in a terminal") from error
+
+
+def _tell(measure: Measure) -> None:
+    _logger.info("real=%.1f m camera=%.2f m", measure.real_m, measure.measured_m)
+
+
+def _find_certificate(address: str) -> CertificateFiles:
+    return find_certificate(_CERTIFICATE_DIR, address, now=datetime.now(UTC))
+
+
+def _check_ready(address: str, port: int) -> None:
+    """Checked before loading the models, so the answer is quick."""
+    if not (_PAGE_DIR / "index.html").is_file():
+        raise UserError("the phone app is not built: run `npm --prefix frontend run build` first")
+    _check_port_is_free(address, port)
+
+
+def _check_port_is_free(address: str, port: int) -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        if sys.platform != "win32":
+            # Like the server: a port that was just closed counts as free.
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind((address, port))
+        except OSError as error:
+            if error.errno == errno.EADDRINUSE:
+                raise UserError(
+                    "Basira is already running in another window. Close that window first"
+                ) from error
+            # Any other problem is explained better by the server itself.
+            _logger.debug("port check skipped: %s", error)
+
+
+def _build_server(
+    address: str,
+    certificate: CertificateFiles | None,
+    settings: ServerSettings,
+    *,
+    new_processor: Callable[[], SessionProcessor],
+    words: DistanceWords,
+    show_code: bool,
+) -> uvicorn.Server:
+    """Prepare the server, and show the pairing code if the phone needs it."""
     scheme = "http" if certificate is None else "https"
     origin = f"{scheme}://{address}:{settings.port}"
     # The phone keeps its code. On this laptop only, a new one each time costs nothing.
     pairing = (
-        load_pairing_code(_CERTIFICATE_DIR)
-        if arguments.wifi
-        else Pairing(code=new_code(), is_new=True)
+        Pairing(code=new_code(), is_new=True)
+        if certificate is None
+        else load_pairing_code(_CERTIFICATE_DIR)
     )
     app = create_app(
         settings,
         token=pairing.code,
         allowed_origins={origin},
         new_processor=new_processor,
-        distances_calibrated=correction is not None,
+        distance_words=words,
         clock=SystemClock(),
         page_dir=_PAGE_DIR,
     )
-    if certificate is None:
-        _logger.warning("without --wifi, only this laptop can connect. See docs/phone-setup.md")
-    if correction is None:
-        _logger.warning("no --phone: the phone will not say distances")
-    if pairing.is_new or arguments.pair:
+    if pairing.is_new or show_code:
         _show_pairing(f"{origin}/#token={pairing.code}")
     else:
         # Not shown at each start: the fewer times it is visible, the safer it is.
-        _logger.info("ready: open Basira on the phone. To pair again, use --pair")
-    uvicorn.Server(
+        _logger.info("ready: open Basira on the phone. To pair again, use serve --pair")
+    return uvicorn.Server(
         uvicorn.Config(
             app,
             # Only the Wi-Fi card, not the virtual networks of WSL or VMware.
@@ -268,7 +377,7 @@ def _serve(arguments: argparse.Namespace) -> None:
             log_level="warning",
             timeout_graceful_shutdown=3,
         )
-    ).run()
+    )
 
 
 def _certificate(_: argparse.Namespace) -> None:
@@ -315,15 +424,42 @@ def _local_network_address() -> str:
 
 
 def _calibrate(arguments: argparse.Namespace) -> None:
-    path = _phone_path(arguments.phone)
-    if path.exists():
-        raise UserError(f"{path} already exists. Delete it to calibrate again.")
+    path = _new_phone_path(arguments.phone)
     depth = load_profile(_CONFIG_DIR / f"{arguments.profile}.yaml").depth
     measures = _measure_clips(arguments.folder, arguments.profile)
+    _save_correction(path, _fit(measures), measures, depth, mean_error=None)
+    _logger.info("now measure the real error with other clips: basira check-distance")
+
+
+def _check_distance(arguments: argparse.Namespace) -> None:
+    depth = load_profile(_CONFIG_DIR / f"{arguments.profile}.yaml").depth
+    phone = _load_phone(arguments.phone, depth)
+    goal = load_distance_settings(_CONFIG_DIR / "distance.yaml").goal
+    measures = _measure_clips(arguments.folder, arguments.profile)
+    correction = DistanceCorrection(scale=phone.scale, offset_m=phone.offset_m)
+    mean_error = _log_errors(measures, correction, goal)
+    # Kept with the correction: it decides if the phone may say meters.
+    save_phone(
+        _phone_path(arguments.phone),
+        phone.model_copy(update={"mean_error": mean_error}),
+        replace=True,
+    )
+
+
+def _fit(measures: Sequence[Measure]) -> DistanceCorrection:
     try:
-        correction = fit_correction(measures)
+        return fit_correction(measures)
     except ValueError as error:
         raise UserError(f"no correction was saved: {error}") from error
+
+
+def _save_correction(
+    path: Path,
+    correction: DistanceCorrection,
+    measures: Sequence[Measure],
+    depth: DepthSettings,
+    mean_error: float | None,
+) -> None:
     save_phone(
         path,
         PhoneSettings(
@@ -332,6 +468,7 @@ def _calibrate(arguments: argparse.Namespace) -> None:
             distances_m=[measure.real_m for measure in measures],
             depth_model=depth.model,
             depth_image_size_px=depth.image_size_px,
+            mean_error=mean_error,
         ),
     )
     _logger.info(
@@ -340,16 +477,13 @@ def _calibrate(arguments: argparse.Namespace) -> None:
         correction.offset_m,
         path,
     )
-    _logger.info("now measure the real error with other clips: basira check-distance")
 
 
-def _check_distance(arguments: argparse.Namespace) -> None:
-    depth = load_profile(_CONFIG_DIR / f"{arguments.profile}.yaml").depth
-    correction = _load_correction(arguments.phone, depth)
-    goal = load_distance_settings(_CONFIG_DIR / "distance.yaml").goal
-    before = _measure_clips(arguments.folder, arguments.profile)
+def _log_errors(
+    before: Sequence[Measure], correction: DistanceCorrection, goal: DistanceGoalSettings
+) -> float:
+    """Show the error of each distance, and return the mean error after the correction."""
     after = [Measure(m.real_m, correction.apply(m.measured_m)) for m in before]
-
     _logger.info("| Real (m) | Before (m) | Error before | After (m) | Error after |")
     _logger.info("|---|---|---|---|---|")
     for raw, corrected in zip(before, after, strict=True):
@@ -361,12 +495,7 @@ def _check_distance(arguments: argparse.Namespace) -> None:
             corrected.measured_m,
             100 * corrected.relative_error,
         )
-    _log_goal(before, after, goal)
 
-
-def _log_goal(
-    before: Sequence[Measure], after: Sequence[Measure], goal: DistanceGoalSettings
-) -> None:
     def errors(measures: Sequence[Measure]) -> list[float]:
         return [
             abs(measure.relative_error)
@@ -375,7 +504,7 @@ def _log_goal(
         ]
 
     if not errors(after):
-        raise UserError(f"no clip between {goal.min_distance_m} and {goal.max_distance_m} m")
+        raise UserError(f"no measure between {goal.min_distance_m} and {goal.max_distance_m} m")
     mean_after = fmean(errors(after))
     _logger.info(
         "%s: mean error between %.0f and %.0f m before=%.0f%% after=%.0f%% worst_after=%.0f%% "
@@ -388,6 +517,7 @@ def _log_goal(
         100 * max(errors(after)),
         100 * goal.max_mean_error,
     )
+    return mean_after
 
 
 def _phone_path(name: str) -> Path:
@@ -397,29 +527,60 @@ def _phone_path(name: str) -> Path:
     return _PHONES_DIR / f"{name}.yaml"
 
 
-def _load_correction(name: str, depth: DepthSettings) -> DistanceCorrection:
+def _new_phone_path(name: str) -> Path:
+    path = _phone_path(name)
+    if path.exists():
+        raise UserError(f"{path} already exists. Delete it to calibrate again.")
+    return path
+
+
+def _only_phone() -> str | None:
+    """The phone to use when none is named. With several, choosing one would be a guess."""
+    names = [path.stem for path in _PHONES_DIR.glob("*.yaml")]
+    return names[0] if len(names) == 1 else None
+
+
+def _load_phone(name: str, depth: DepthSettings) -> PhoneSettings:
     path = _phone_path(name)
     if not path.is_file():
-        raise UserError(f"the phone {name!r} has no correction. Run basira calibrate first.")
+        raise UserError(f"the phone {name!r} has no correction. Run basira setup-distance first.")
     phone = load_phone(path)
     if (phone.depth_model, phone.depth_image_size_px) != (depth.model, depth.image_size_px):
         raise UserError(
             f"the correction of {name!r} was made with other depth settings. "
             "Delete it and calibrate again."
         )
+    return phone
+
+
+def _correction_of(phone: PhoneSettings | None) -> DistanceCorrection | None:
+    if phone is None:
+        return None
     return DistanceCorrection(scale=phone.scale, offset_m=phone.offset_m)
+
+
+def _words_for(phone: PhoneSettings | None, goal: DistanceGoalSettings) -> DistanceWords:
+    if phone is None:
+        return DistanceWords.NONE
+    if phone.mean_error is None or phone.mean_error >= goal.max_mean_error:
+        return DistanceWords.NEAR
+    return DistanceWords.METERS
+
+
+def _build_measurer(profile: ProfileSettings, distance: DistanceSettings) -> ClipMeasurer:
+    catalog = load_model_catalog(_CONFIG_DIR / "models.yaml")
+    return build_clip_measurer(
+        distance,
+        load_risk_settings(_CONFIG_DIR / "risk.yaml").zones,
+        build_detector(profile.detector, catalog, _MODELS_DIR),
+        build_depth_estimator(profile.depth, catalog, _MODELS_DIR),
+    )
 
 
 def _measure_clips(folder: Path, profile_name: str) -> list[Measure]:
     clips = _find_clips(folder)
     profile = load_profile(_CONFIG_DIR / f"{profile_name}.yaml")
-    catalog = load_model_catalog(_CONFIG_DIR / "models.yaml")
-    measurer = build_clip_measurer(
-        load_distance_settings(_CONFIG_DIR / "distance.yaml"),
-        load_risk_settings(_CONFIG_DIR / "risk.yaml").zones,
-        build_detector(profile.detector, catalog, _MODELS_DIR),
-        build_depth_estimator(profile.depth, catalog, _MODELS_DIR),
-    )
+    measurer = _build_measurer(profile, load_distance_settings(_CONFIG_DIR / "distance.yaml"))
     measures = []
     for real_m, path in clips:
         with VideoReader(path, max_frame_pixels=profile.video.max_frame_pixels) as reader:

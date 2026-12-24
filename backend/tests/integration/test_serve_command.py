@@ -10,7 +10,6 @@ from fakes import FakeDepthEstimator, FakeDetector
 from fastapi.testclient import TestClient
 
 from basira import cli
-from basira.domain.calibration import DistanceCorrection
 
 
 @pytest.fixture
@@ -22,6 +21,9 @@ def started(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[uvicorn.Con
     (page / "index.html").write_text("<!doctype html><title>Basira</title>", encoding="utf-8")
     monkeypatch.setattr(cli, "_PAGE_DIR", page)
     monkeypatch.setattr(cli, "_CERTIFICATE_DIR", tmp_path / "certificates")
+    monkeypatch.setattr(cli, "_PHONES_DIR", tmp_path / "phones")
+    # The real server of the author may be running while the tests run.
+    monkeypatch.setattr(cli, "_check_port_is_free", lambda *_: None)
     monkeypatch.setattr(cli, "build_detector", lambda *_: FakeDetector())
     monkeypatch.setattr(cli, "build_depth_estimator", lambda *_: FakeDepthEstimator())
     monkeypatch.setattr(cli, "_local_network_address", lambda: "192.168.1.20")
@@ -165,28 +167,19 @@ def test_on_the_laptop_the_code_is_new_each_time_and_never_logged(
     assert all(code not in caplog.text for code in codes)
 
 
-@pytest.mark.parametrize("phone", [None, "my-phone"])
-def test_the_phone_is_told_if_it_may_say_distances(
-    started: list[uvicorn.Config],
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-    phone: str | None,
+def test_a_phone_never_measured_says_no_distance(
+    started: list[uvicorn.Config], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Without the correction of the phone, a distance in meters cannot be trusted."""
-    monkeypatch.setattr(cli, "_load_correction", lambda *_: DistanceCorrection(1.0, 0.0))
-    cli.main(["serve"] if phone is None else ["serve", "--phone", phone])
+    cli.main(["serve"])
     address = capsys.readouterr().out.split("open: ")[1].split()[0]
     origin, token = address.split("/#token=")
 
-    app = started[0].app
     with (
-        TestClient(app) as client,  # type: ignore[arg-type]  # uvicorn types any ASGI app loosely
-        client.websocket_connect("/ws", headers={"origin": origin}) as socket,
+        TestClient(started[0].app) as client,  # type: ignore[arg-type]
+        client.websocket_connect("/ws", headers={"origin": origin}) as phone,
     ):
-        socket.send_text(json.dumps({"type": "hello", "version": 1, "token": token}))
-        ready = json.loads(socket.receive_text())
-
-    assert ready["distances_calibrated"] is (phone is not None)
+        phone.send_text(json.dumps({"type": "hello", "version": 1, "token": token}))
+        assert json.loads(phone.receive_text())["distances"] == "none"
 
 
 def test_the_phone_app_is_served_by_the_laptop(started: list[uvicorn.Config]) -> None:

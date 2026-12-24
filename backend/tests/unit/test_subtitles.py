@@ -3,7 +3,7 @@
 import pytest
 from builders import alert_for, frame_result
 
-from basira.domain.alert import Alert
+from basira.domain.alert import Alert, DistanceWords
 from basira.domain.detection import ObjectClass
 from basira.domain.hazard import RiskLevel
 from basira.infrastructure.video.subtitles import Subtitles
@@ -16,7 +16,7 @@ URGENT_CAR = alert_for(ObjectClass.CAR, RiskLevel.URGENT)
 
 @pytest.fixture
 def subtitles() -> Subtitles:
-    return Subtitles(duration_ms=2000, with_distance=False)
+    return Subtitles(duration_ms=2000, words=DistanceWords.NONE)
 
 
 def play(subtitles: Subtitles, alerts: dict[int, Alert], times_ms: list[int]) -> list[str | None]:

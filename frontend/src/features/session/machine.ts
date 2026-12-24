@@ -2,6 +2,7 @@
  * The states of a phone session. Only the moves listed here are possible, so the app can never
  * speak alerts while it is not working, or stay silent while it believes it is.
  */
+import type { DistanceWords } from "../../services/protocol";
 
 export type ErrorReason =
   "cameraRefused" | "noToken" | "badToken" | "busy" | "aiStopped" | "unsupported";
@@ -10,7 +11,7 @@ export type SessionState =
   | { readonly kind: "idle"; readonly hasToken: boolean }
   | { readonly kind: "requestingCamera"; readonly hasToken: boolean }
   | { readonly kind: "connecting"; readonly hasToken: boolean }
-  | { readonly kind: "active"; readonly hasToken: boolean; readonly distancesCalibrated: boolean }
+  | { readonly kind: "active"; readonly hasToken: boolean; readonly distances: DistanceWords }
   | {
       readonly kind: "reconnecting";
       readonly hasToken: boolean;
@@ -25,7 +26,7 @@ export type SessionEvent =
   | { readonly type: "cameraReady" }
   | { readonly type: "cameraRefused" }
   | { readonly type: "cameraUnavailable" }
-  | { readonly type: "connected"; readonly distancesCalibrated: boolean }
+  | { readonly type: "connected"; readonly distances: DistanceWords }
   /** No message from the laptop for too long. */
   | { readonly type: "silence" }
   | { readonly type: "closed"; readonly code: number };
@@ -67,7 +68,7 @@ export function reduce(state: SessionState, event: SessionEvent): SessionState {
     case "reconnecting":
       if (event.type === "silence") return paused(state);
       if (event.type === "connected") {
-        return { kind: "active", hasToken, distancesCalibrated: event.distancesCalibrated };
+        return { kind: "active", hasToken, distances: event.distances };
       }
       return event.type === "closed" ? afterClose(state, event.code) : state;
     case "active":

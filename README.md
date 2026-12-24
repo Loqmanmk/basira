@@ -6,7 +6,7 @@ Basira ("insight" in Arabic) is a prototype walking assistant for visually impai
 
 ## Status
 
-Phase 8: the live prototype. A phone films, the laptop finds people, vehicles and stop signs, follows them, estimates how far they are, and the phone says only the most important danger. **It has not been checked on our own street videos yet, and the real distance error is not measured**, so the phone does not say distances until it is calibrated. The tools to train our own model of crosswalks, stairs and poles are ready, but no model is trained: see [training/README.md](training/README.md). The phases are in [docs/PLAN.md](docs/PLAN.md), and the measures in [docs/evaluation.md](docs/evaluation.md).
+Phase 8: the live prototype. A phone films, the laptop finds people, vehicles and stop signs, follows them, estimates how far they are, and the phone says only the most important danger. **It has not been checked on our own street videos yet, and the real distance error is not measured**, so the phone does not say distances until it is calibrated. Before that, the camera seems to place people too far, so alerts come late: see [docs/evaluation.md](docs/evaluation.md). The tools to train our own model of crosswalks, stairs and poles are ready, but no model is trained: see [training/README.md](training/README.md). The phases are in [docs/PLAN.md](docs/PLAN.md), and the measures in [docs/evaluation.md](docs/evaluation.md).
 
 The alert thresholds are in [backend/config/risk.yaml](backend/config/risk.yaml). They are starting values, not measured yet.
 
@@ -63,6 +63,16 @@ uv run --project backend basira serve
 Without `--wifi`, only this laptop can connect. **To connect a phone, follow [docs/phone-setup.md](docs/phone-setup.md)**, which sets up HTTPS. The phone scans a code once, then opens Basira from its icon. `--demo` opens a window on the laptop with what the AI sees and what the phone says; nothing is saved. The app's screens, voice and gestures are described in [docs/ux.md](docs/ux.md). The protections are in [docs/threat-model.md](docs/threat-model.md).
 
 ## Correct the distances for a phone
+
+**The quick way, live, about 10 minutes.** You need a tape measure and a second person, in a quiet place away from traffic. Close the running server first, then:
+
+```bash
+uv run --project backend basira setup-distance --phone my-phone
+```
+
+Put the phone upright at chest height, and do not move it. The laptop asks for the person at 1, 2, 3 and 5 m, then at 1.5, 2.5 and 4 m to check the result. The next starts use it alone, as long as only one phone is measured.
+
+**With recorded clips,** if you prefer to measure later:
 
 You need a tape measure, a helper who agrees to be filmed, and a quiet place away from traffic. Film in the same mode as your walking videos, in landscape, without zoom, with the helper in the center.
 

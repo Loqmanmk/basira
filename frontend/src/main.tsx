@@ -11,6 +11,7 @@ import { VOICE_RATES, WebSpeechSpeaker } from "./features/alerts/speech";
 import { VoiceQueue } from "./features/alerts/voiceQueue";
 import { BrowserCamera, ScreenKeeper, watchGravity } from "./features/camera/camera";
 import { Assistant } from "./features/session/assistant";
+import type { DistanceWords } from "./services/protocol";
 import { loadSettings } from "./features/settings/settings";
 import { readPairingCode, rememberCode, socketAddress } from "./services/pairing";
 import { openConnection } from "./services/socket";
@@ -77,7 +78,7 @@ const services: AppServices = {
   },
   store,
   createAssistant: (onChange, onPhrase) => {
-    let withDistance = false;
+    let distances: DistanceWords = "none";
     return new Assistant({
       token,
       camera: new BrowserCamera(),
@@ -89,12 +90,12 @@ const services: AppServices = {
         },
         alert: (alert) => {
           feedback.alert(alert);
-          onPhrase(phraseOf(alert, { withDistance }));
+          onPhrase(phraseOf(alert, distances));
         },
       },
       gravity,
       onChange: (state) => {
-        withDistance = state.kind === "active" && state.distancesCalibrated;
+        distances = state.kind === "active" ? state.distances : "none";
         onChange(state);
       },
     });

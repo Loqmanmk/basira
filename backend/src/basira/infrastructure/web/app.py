@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from starlette.websockets import WebSocketDisconnect
 
 from basira.application.ports import Clock
+from basira.domain.alert import DistanceWords
 from basira.infrastructure.settings import ServerSettings
 from basira.infrastructure.web.protocol import parse_hello, ready_message
 from basira.infrastructure.web.session import (
@@ -65,7 +66,7 @@ def create_app(
     token: str,
     allowed_origins: set[str],
     new_processor: Callable[[], SessionProcessor],
-    distances_calibrated: bool,
+    distance_words: DistanceWords,
     clock: Clock,
     page_dir: Path | None = None,
 ) -> FastAPI:
@@ -141,7 +142,7 @@ def create_app(
                 model_limiter=limiter[0],
                 stopping=stopping,
             )
-            await session.send(ready_message(distances_calibrated=distances_calibrated))
+            await session.send(ready_message(distance_words))
             await session.run()
         finally:
             counts["active"] -= 1

@@ -21,6 +21,12 @@ class _Memory:
     """Sightings in a row at this level or higher."""
     announced: RiskLevel = RiskLevel.IGNORE
     announced_at_ms: int | None = None
+    announced_distance_m: float | None = None
+
+
+def is_clearly_closer(now_m: float | None, before_m: float | None, *, ratio: float) -> bool:
+    """`ratio` 0.6 means: at 60% of the earlier distance, or less. An unknown distance is not."""
+    return now_m is not None and before_m is not None and now_m <= ratio * before_m
 
 
 class RiskEngine:
@@ -35,6 +41,7 @@ class RiskEngine:
         min_sightings_urgent: int,
         sighting_gap_max_ms: int,
         cooldown_ms: int,
+        closer_ratio: float,
     ) -> None:
         self._rules = tuple(rules)
         self._zone_limits = zone_limits
@@ -45,6 +52,7 @@ class RiskEngine:
         }
         self._sighting_gap_max_ms = sighting_gap_max_ms
         self._cooldown_ms = cooldown_ms
+        self._closer_ratio = closer_ratio
         self._memories: dict[int, _Memory] = {}
         self._last_frame_ms: int | None = None
 
@@ -71,16 +79,24 @@ class RiskEngine:
         return hazards
 
     def may_announce(self, hazard: Hazard, *, now_ms: int) -> bool:
-        """Tell if the hazard is new, more serious than before, or past its cooldown."""
+        """Tell if the person must hear it: new, more serious, still urgent, or clearly closer.
+
+        A calm warning is said once. Repeating it would hide the sound of the street.
+        """
         memory = self._memories[hazard.obj.track_id]
         if memory.announced_at_ms is None or hazard.level > memory.announced:
             return True
-        return now_ms - memory.announced_at_ms >= self._cooldown_ms
+        if now_ms - memory.announced_at_ms < self._cooldown_ms:
+            return False
+        return hazard.level is RiskLevel.URGENT or is_clearly_closer(
+            hazard.obj.distance_m, memory.announced_distance_m, ratio=self._closer_ratio
+        )
 
     def mark_announced(self, hazard: Hazard, *, now_ms: int) -> None:
         memory = self._memories[hazard.obj.track_id]
         memory.announced = hazard.level
         memory.announced_at_ms = now_ms
+        memory.announced_distance_m = hazard.obj.distance_m
 
     def _assess_one(self, obj: TrackedObject, now_ms: int) -> Hazard:
         memory = self._memories.setdefault(obj.track_id, _Memory(last_seen_ms=now_ms))

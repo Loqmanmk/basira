@@ -158,7 +158,7 @@ class Session:
                 self._process, data, received_ms, limiter=self._model_limiter
             )
             processing_ms = (time.perf_counter() - start) * _MS_PER_S
-            await self.send(result_message(frame_id, result.alert, processing_ms=processing_ms))
+            await self.send(result_message(frame_id, result, processing_ms=processing_ms))
             self.processed += 1
             for step, seconds in result.step_s.items():
                 self._steps_s[step].append(seconds)

@@ -18,6 +18,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from basira.application.frame_result import FrameResult
 from basira.application.ports import Image
+from basira.domain.alert import DistanceWords
 from basira.domain.detection import ObjectClass
 from basira.domain.hazard import RiskLevel
 from basira.infrastructure.clock import SystemClock
@@ -58,7 +59,7 @@ class Server:
             token=TOKEN,
             allowed_origins={ORIGIN},
             new_processor=self._new_processor,
-            distances_calibrated=True,
+            distance_words=DistanceWords.METERS,
             clock=SystemClock(),
         )
         self.client = TestClient(self.app)
@@ -122,7 +123,7 @@ class TestPairing:
             socket.send_bytes(frame(7))
             result = receive_until(socket, "result")
 
-        assert ready["distances_calibrated"] is True
+        assert ready["distances"] == "meters"
         assert result["frame"] == 7
         assert result["alert"] == {
             "object": "car",

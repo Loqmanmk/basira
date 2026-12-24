@@ -29,6 +29,7 @@ def engine() -> RiskEngine:
         min_sightings_urgent=2,
         sighting_gap_max_ms=500,
         cooldown_ms=COOLDOWN_MS,
+        closer_ratio=0.6,
     )
 
 
@@ -126,7 +127,34 @@ def test_same_object_waits_for_the_cooldown(engine: RiskEngine) -> None:
 
     later = see(engine, 3.0, at_ms=200 + COOLDOWN_MS)
     assert later is not None
-    assert engine.may_announce(later, now_ms=200 + COOLDOWN_MS)
+    assert not engine.may_announce(later, now_ms=200 + COOLDOWN_MS), "nothing changed"
+
+
+@pytest.mark.parametrize(("distance_m", "again"), [(2.5, False), (1.9, False), (1.7, True)])
+def test_a_warning_is_repeated_only_when_clearly_closer(
+    engine: RiskEngine, distance_m: float, again: bool
+) -> None:
+    first = see_many(engine, 3.0, start_ms=0, frames=3)
+    assert first is not None
+    engine.mark_announced(first, now_ms=200)
+
+    hazard = see_many(engine, distance_m, start_ms=300, frames=60)
+
+    assert hazard is not None
+    assert hazard.level is RiskLevel.WARNING
+    assert engine.may_announce(hazard, now_ms=6200) is again
+
+
+def test_an_urgent_danger_that_stays_is_repeated(engine: RiskEngine) -> None:
+    first = see_many(engine, 1.0, start_ms=0, frames=2)
+    assert first is not None
+    engine.mark_announced(first, now_ms=100)
+
+    still_there = see_many(engine, 1.0, start_ms=200, frames=60)
+
+    assert still_there is not None
+    assert not engine.may_announce(still_there, now_ms=100 + COOLDOWN_MS - 1)
+    assert engine.may_announce(still_there, now_ms=100 + COOLDOWN_MS)
 
 
 def test_higher_level_does_not_wait_for_the_cooldown(engine: RiskEngine) -> None:

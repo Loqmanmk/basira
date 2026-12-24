@@ -24,14 +24,18 @@ obstacle:
   urgent_distance_m: { enter: 1.5, exit: 1.8 }
   warning_distance_m: { enter: 5.0, exit: 5.5 }
 
-# People in the center. Shorter distances, or a crowd would never stop talking.
+# People in the center.
 person:
   urgent_distance_m: { enter: 1.5, exit: 1.8 }
-  warning_distance_m: { enter: 2.0, exit: 2.3 }
+  warning_distance_m: { enter: 4.0, exit: 4.5 }
 
 # Crosswalks in the center, stop signs in any zone.
 landmark:
   distance_m: { enter: 5.0, exit: 5.5 }
+
+# People and vehicles on the left or right, close enough to touch the person.
+beside:
+  distance_m: { enter: 2.0, exit: 2.3 }
 
 confirmation:
   min_sightings: 3
@@ -40,6 +44,18 @@ confirmation:
   sighting_gap_max_ms: 500
 
 announcement:
+  # The same phrase, or the same urgent object, is not said again sooner.
   cooldown_ms: 5000
+  # A calm warning is said once, then again only at 60% of the distance or less.
+  closer_ratio: 0.6
+  # Between two calm phrases. A phrase lasts about 2 s, and the person must hear the street.
+  calm_gap_ms: 2500
   # Older alerts describe the past, so they are dropped.
   max_age_ms: 700
+
+# The answer when the person touches the screen: "what is around me?"
+surroundings:
+  max_distance_m: 8.0
+  # More would be too long to remember.
+  max_objects: 3
+  memory_ms: 1000

@@ -2,10 +2,10 @@
  * Decides what the voice says, and when. The phone speaks one phrase at a time:
  * - "interrupt": urgent alerts and states. Stops the current phrase, speaks at once.
  * - "wait": warnings. Waits for the end of the current phrase; only the newest one waits.
- * - "ifQuiet": information. Said only if nothing is being said or waiting.
+ * - "ifFree": information. Waits too, but never takes the place of a warning that waits.
  */
 
-export type Urgency = "interrupt" | "wait" | "ifQuiet";
+export type Urgency = "interrupt" | "wait" | "ifFree";
 
 export interface Speaker {
   speak(text: string, onEnd: () => void): void;
@@ -42,10 +42,9 @@ export class VoiceQueue {
       this.start(text);
       return;
     }
-    if (urgency === "wait") {
+    if (urgency === "wait" || this.waiting === null) {
       this.waiting = { text, since: this.now() };
     }
-    // "ifQuiet" while something is said: dropped on purpose.
   }
 
   /** Stop speaking at once, and forget what was waiting. */

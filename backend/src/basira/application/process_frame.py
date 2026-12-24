@@ -8,6 +8,7 @@ from basira.application.announcer import Announcer
 from basira.application.distance import DistanceMeter, DistanceSmoother
 from basira.application.frame_result import AssessedObject, FrameResult
 from basira.application.ports import Image, ObjectDetector, ObjectTracker
+from basira.application.surroundings import Surroundings
 from basira.domain.detection import (
     Detection,
     MeasuredDetection,
@@ -31,6 +32,7 @@ class FrameProcessor:
         meter: DistanceMeter,
         smoother: DistanceSmoother,
         announcer: Announcer,
+        surroundings: Surroundings,
         timer: Callable[[], float] = time.perf_counter,
     ) -> None:
         self._detector = detector
@@ -38,6 +40,7 @@ class FrameProcessor:
         self._meter = meter
         self._smoother = smoother
         self._announcer = announcer
+        self._surroundings = surroundings
         self._timer = timer
         self._tracking = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tracker")
 
@@ -61,6 +64,7 @@ class FrameProcessor:
                 )
             )
         decision = self._announcer.decide(objects, captured_at_ms=captured_at_ms)
+        around = self._surroundings.update(objects, now_ms=captured_at_ms)
         moments.append(self._timer())
 
         levels = {hazard.obj.track_id: hazard.level for hazard in decision.hazards}
@@ -70,6 +74,7 @@ class FrameProcessor:
                 AssessedObject(obj, levels.get(obj.track_id, RiskLevel.IGNORE)) for obj in objects
             ],
             alert=decision.alert,
+            around=around,
             step_s={
                 step: end - start
                 for step, start, end in zip(

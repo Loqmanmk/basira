@@ -10,7 +10,7 @@ import {
   type FeedbackPort,
 } from "../src/features/session/assistant";
 import type { SessionState } from "../src/features/session/machine";
-import type { Alert, ServerMessage } from "../src/services/protocol";
+import type { Alert, DistanceWords, Nearby, ServerMessage } from "../src/services/protocol";
 
 class InstantSpeaker implements Speaker {
   spoken: string[] = [];
@@ -121,10 +121,10 @@ function setup(token: string | null = "code") {
   };
 }
 
-async function startActive(world: ReturnType<typeof setup>, calibrated = true) {
+async function startActive(world: ReturnType<typeof setup>, distances: DistanceWords = "meters") {
   world.assistant.start();
   await settle();
-  world.laptop.says({ type: "ready", distancesCalibrated: calibrated });
+  world.laptop.says({ type: "ready", distances });
   await settle();
 }
 
@@ -163,13 +163,51 @@ describe("starting and stopping", () => {
     expect(world.feedback.cues.at(-1)).toBe("stop");
   });
 
-  test("one touch while working tells the state", async () => {
+  test("one touch tells what is around, the nearest first", async () => {
+    const world = setup();
+    await startActive(world);
+    const around: Nearby[] = [
+      { object: "person", zone: "center", distanceM: 2.2 },
+      { object: "car", zone: "left", distanceM: null },
+    ];
+    world.laptop.says({ type: "result", frame: 1, alert: null, around });
+
+    world.assistant.tap();
+
+    expect(world.speaker.spoken.at(-1)).toBe("Personne devant, 2 mètres. Voiture à gauche.");
+  });
+
+  test("with nothing around, one touch never promises that the way is free", async () => {
+    const world = setup();
+    await startActive(world);
+    world.laptop.says({ type: "result", frame: 1, alert: null, around: [] });
+
+    world.assistant.tap();
+
+    expect(world.speaker.spoken.at(-1)).toBe("Assistance active. Rien de détecté.");
+  });
+
+  test("before the first answer of the laptop, one touch only tells the state", async () => {
     const world = setup();
     await startActive(world);
 
     world.assistant.tap();
 
-    expect(world.speaker.spoken.at(-1)).toBe("Assistance active. Tout fonctionne.");
+    expect(world.speaker.spoken.at(-1)).toBe("Assistance active.");
+  });
+
+  test("what was around before a lost connection is forgotten", async () => {
+    const world = setup();
+    await startActive(world);
+    const around: Nearby[] = [{ object: "person", zone: "center", distanceM: 2 }];
+    world.laptop.says({ type: "result", frame: 1, alert: null, around });
+    await vi.advanceTimersByTimeAsync(4000);
+    world.laptop.says({ type: "ready", distances: "meters" });
+    await settle();
+
+    world.assistant.tap();
+
+    expect(world.speaker.spoken.at(-1)).toBe("Assistance active.");
   });
 });
 
@@ -182,16 +220,34 @@ describe("images and alerts", () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(world.laptop.frames).toHaveLength(1);
 
-    world.laptop.says({ type: "result", frame: 1, alert: null });
+    world.laptop.says({ type: "result", frame: 1, alert: null, around: [] });
     await settle();
     expect(world.laptop.frames).toHaveLength(2);
+  });
+
+  test("a very fast laptop never receives more than 10 images per second", async () => {
+    const world = setup();
+    await startActive(world);
+
+    // An empty street is analysed in a few milliseconds. The laptop refuses more than 15.
+    let answered = 0;
+    for (let elapsed = 0; elapsed < 1000; elapsed += 10) {
+      if (world.laptop.frames.length > answered) {
+        answered = world.laptop.frames.length;
+        world.laptop.says({ type: "result", frame: answered, alert: null, around: [] });
+      }
+      await vi.advanceTimersByTimeAsync(10);
+    }
+
+    expect(world.laptop.frames.length).toBeGreaterThanOrEqual(9);
+    expect(world.laptop.frames.length).toBeLessThanOrEqual(11);
   });
 
   test("an urgent alert is spoken, felt and placed on its side", async () => {
     const world = setup();
     await startActive(world);
 
-    world.laptop.says({ type: "result", frame: 1, alert: CAR_LEFT });
+    world.laptop.says({ type: "result", frame: 1, alert: CAR_LEFT, around: [] });
     await settle();
 
     expect(world.speaker.spoken.at(-1)).toBe("Voiture à gauche, 4 mètres");
@@ -200,12 +256,12 @@ describe("images and alerts", () => {
 
   test("without the phone's correction, no number is spoken", async () => {
     const world = setup();
-    await startActive(world, false);
+    await startActive(world, "none");
 
-    world.laptop.says({ type: "result", frame: 1, alert: CAR_LEFT });
+    world.laptop.says({ type: "result", frame: 1, alert: CAR_LEFT, around: [] });
     await settle();
 
-    expect(world.speaker.spoken.at(-1)).toBe(phraseOf(CAR_LEFT, { withDistance: false }));
+    expect(world.speaker.spoken.at(-1)).toBe(phraseOf(CAR_LEFT, "none"));
   });
 });
 
@@ -223,7 +279,7 @@ describe("never fail silently", () => {
     await vi.advanceTimersByTimeAsync(2100);
     expect(world.laptop.opened).toBe(2);
 
-    world.laptop.says({ type: "ready", distancesCalibrated: true });
+    world.laptop.says({ type: "ready", distances: "meters" });
     await settle();
     expect(world.speaker.spoken.at(-1)).toBe("Assistance active.");
     expect(world.feedback.cues.at(-1)).toBe("back");
@@ -242,7 +298,7 @@ describe("never fail silently", () => {
 
     await vi.advanceTimersByTimeAsync(2100);
     expect(world.laptop.opened).toBe(2);
-    world.laptop.says({ type: "ready", distancesCalibrated: false });
+    world.laptop.says({ type: "ready", distances: "none" });
     await settle();
     expect(world.speaker.spoken.at(-1)).toBe("Assistance active.");
   });
@@ -330,7 +386,7 @@ describe("the phone checks itself", () => {
 
     for (let step = 0; step < 25; step += 1) {
       await vi.advanceTimersByTimeAsync(100);
-      world.laptop.says({ type: "result", frame: step, alert: null });
+      world.laptop.says({ type: "result", frame: step, alert: null, around: [] });
       await settle();
     }
 
@@ -344,7 +400,7 @@ describe("the phone checks itself", () => {
 
     for (let step = 0; step < 25; step += 1) {
       await vi.advanceTimersByTimeAsync(100);
-      world.laptop.says({ type: "result", frame: step, alert: null });
+      world.laptop.says({ type: "result", frame: step, alert: null, around: [] });
       await settle();
     }
 
@@ -366,7 +422,7 @@ describe("an image belongs to its connection", () => {
     const capture = { jpeg: new Uint8Array([0xff, 0xd8, 0xff]), rgba: NORMAL_LIGHT };
     world.assistant.start();
     await settle();
-    world.laptop.says({ type: "ready", distancesCalibrated: true });
+    world.laptop.says({ type: "ready", distances: "meters" });
     await settle();
     expect(world.laptop.sentOn).toEqual([1]);
 
@@ -377,11 +433,11 @@ describe("an image belongs to its connection", () => {
           resolve(capture);
         });
       });
-    world.laptop.says({ type: "result", frame: 1, alert: null });
+    world.laptop.says({ type: "result", frame: 1, alert: null, around: [] });
     await settle();
     vi.advanceTimersByTime(1500);
     vi.advanceTimersByTime(2000);
-    world.laptop.says({ type: "ready", distancesCalibrated: true });
+    world.laptop.says({ type: "ready", distances: "meters" });
     await settle();
     for (const release of waiting) {
       release();

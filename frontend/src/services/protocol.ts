@@ -23,36 +23,56 @@ export type ObjectName = (typeof OBJECTS)[number];
 export type Level = "information" | "warning" | "urgent";
 export type Zone = "left" | "center" | "right";
 
-export interface Alert {
+/** How a distance may be spoken: not at all, only "proche", or in meters. */
+export type DistanceWords = "none" | "near" | "meters";
+
+export interface Nearby {
   readonly object: ObjectName;
-  readonly level: Level;
   readonly zone: Zone;
   /** `null` when the laptop could not measure it. */
   readonly distanceM: number | null;
 }
 
+export interface Alert extends Nearby {
+  readonly level: Level;
+}
+
 export type ServerMessage =
-  | { readonly type: "ready"; readonly distancesCalibrated: boolean }
-  | { readonly type: "result"; readonly frame: number; readonly alert: Alert | null }
+  | { readonly type: "ready"; readonly distances: DistanceWords }
+  | {
+      readonly type: "result";
+      readonly frame: number;
+      readonly alert: Alert | null;
+      /** What to say when the person asks what is around, the nearest first. */
+      readonly around: readonly Nearby[];
+    }
   | { readonly type: "heartbeat" }
   | { readonly type: "error"; readonly code: string };
 
 const version = z.literal(PROTOCOL_VERSION);
 
-const alertSchema = z.strictObject({
+const nearbySchema = z.strictObject({
   object: z.enum(OBJECTS),
-  level: z.enum(["information", "warning", "urgent"]),
   zone: z.enum(["left", "center", "right"]),
   distance_m: z.number().nonnegative().max(1000).nullable(),
 });
 
+const alertSchema = nearbySchema.extend({
+  level: z.enum(["information", "warning", "urgent"]),
+});
+
 const messageSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("ready"), version, distances_calibrated: z.boolean() }),
+  z.strictObject({
+    type: z.literal("ready"),
+    version,
+    distances: z.enum(["none", "near", "meters"]),
+  }),
   z.strictObject({
     type: z.literal("result"),
     version,
     frame: z.number().int().nonnegative(),
     alert: alertSchema.nullable(),
+    around: z.array(nearbySchema).max(10),
     processing_ms: z.number().nonnegative(),
   }),
   z.strictObject({ type: z.literal("heartbeat"), version }),
@@ -75,7 +95,7 @@ export function parseServerMessage(text: string): ServerMessage | null {
   const message = parsed.data;
   switch (message.type) {
     case "ready":
-      return { type: "ready", distancesCalibrated: message.distances_calibrated };
+      return { type: "ready", distances: message.distances };
     case "result":
       return {
         type: "result",
@@ -83,18 +103,18 @@ export function parseServerMessage(text: string): ServerMessage | null {
         alert:
           message.alert === null
             ? null
-            : {
-                object: message.alert.object,
-                level: message.alert.level,
-                zone: message.alert.zone,
-                distanceM: message.alert.distance_m,
-              },
+            : { ...nearbyOf(message.alert), level: message.alert.level },
+        around: message.around.map(nearbyOf),
       };
     case "heartbeat":
       return { type: "heartbeat" };
     case "error":
       return { type: "error", code: message.code };
   }
+}
+
+function nearbyOf(value: z.infer<typeof nearbySchema>): Nearby {
+  return { object: value.object, zone: value.zone, distanceM: value.distance_m };
 }
 
 export function helloMessage(token: string): string {

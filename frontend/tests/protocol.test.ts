@@ -10,6 +10,7 @@ describe("messages from the laptop", () => {
         version: 1,
         frame: 7,
         alert: { object: "car", level: "urgent", zone: "left", distance_m: 4.25 },
+        around: [{ object: "person", zone: "center", distance_m: null }],
         processing_ms: 81,
       }),
     );
@@ -18,13 +19,14 @@ describe("messages from the laptop", () => {
       type: "result",
       frame: 7,
       alert: { object: "car", level: "urgent", zone: "left", distanceM: 4.25 },
+      around: [{ object: "person", zone: "center", distanceM: null }],
     });
   });
 
   test("ready says if distances can be spoken", () => {
-    const message = parseServerMessage('{"type":"ready","version":1,"distances_calibrated":false}');
+    const message = parseServerMessage('{"type":"ready","version":1,"distances":"near"}');
 
-    expect(message).toEqual({ type: "ready", distancesCalibrated: false });
+    expect(message).toEqual({ type: "ready", distances: "near" });
   });
 
   test("heartbeat and error are read", () => {
@@ -41,12 +43,17 @@ describe("messages from the laptop", () => {
     ["unknown type", '{"type":"hello","version":1}'],
     [
       "unknown object",
-      '{"type":"result","version":1,"frame":1,"alert":{"object":"dragon","level":"urgent","zone":"left","distance_m":1},"processing_ms":1}',
+      '{"type":"result","version":1,"frame":1,"alert":{"object":"dragon","level":"urgent","zone":"left","distance_m":1},"around":[],"processing_ms":1}',
     ],
     [
       "negative distance",
-      '{"type":"result","version":1,"frame":1,"alert":{"object":"car","level":"urgent","zone":"left","distance_m":-1},"processing_ms":1}',
+      '{"type":"result","version":1,"frame":1,"alert":{"object":"car","level":"urgent","zone":"left","distance_m":-1},"around":[],"processing_ms":1}',
     ],
+    [
+      "unknown object around",
+      '{"type":"result","version":1,"frame":1,"alert":null,"around":[{"object":"dragon","zone":"left","distance_m":1}],"processing_ms":1}',
+    ],
+    ["unknown way to say distances", '{"type":"ready","version":1,"distances":"exactly"}'],
     ["missing field", '{"type":"ready","version":1}'],
   ])("%s is refused", (_, text) => {
     expect(parseServerMessage(text)).toBeNull();

@@ -31,14 +31,26 @@ describe("phrases: what, then where, then how far", () => {
       { object: "stop_sign", level: "information", zone: "right", distanceM: 4 },
       "Panneau stop à droite",
     ],
+    [
+      { object: "person", level: "information", zone: "left", distanceM: 1.2 },
+      "Personne à gauche, 1 mètre",
+    ],
   ])("%o", (overrides, phrase) => {
-    expect(phraseOf(alert(overrides), { withDistance: true })).toBe(phrase);
+    expect(phraseOf(alert(overrides), "meters")).toBe(phrase);
   });
 
   test("no number is spoken when the distance cannot be trusted", () => {
-    expect(
-      phraseOf(alert({ level: "urgent", zone: "left", distanceM: 4.2 }), { withDistance: false }),
-    ).toBe("Voiture à gauche");
+    expect(phraseOf(alert({ level: "urgent", zone: "left", distanceM: 4.2 }), "none")).toBe(
+      "Voiture à gauche",
+    );
+  });
+
+  test.each([
+    [1.9, "Voiture à gauche, proche"],
+    [2.1, "Voiture à gauche"],
+    [null, "Voiture à gauche"],
+  ])("a rough distance of %s m is said without a number", (distanceM, phrase) => {
+    expect(phraseOf(alert({ zone: "left", distanceM }), "near")).toBe(phrase);
   });
 
   test("never promises that the way is safe", () => {
@@ -57,7 +69,7 @@ describe("phrases: what, then where, then how far", () => {
     const levels = ["information", "warning", "urgent"] as const;
     for (const object of objects) {
       for (const level of levels) {
-        const phrase = phraseOf(alert({ object, level }), { withDistance: true }).toLowerCase();
+        const phrase = phraseOf(alert({ object, level }), "meters").toLowerCase();
         expect(phrase).not.toMatch(/pouvez|traverser|sûr|libre/);
       }
     }

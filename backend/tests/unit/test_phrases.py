@@ -1,6 +1,7 @@
 import pytest
 from builders import alert_for
 
+from basira.domain.alert import DistanceWords
 from basira.domain.detection import ObjectClass
 from basira.domain.geometry import Zone
 from basira.domain.hazard import RiskLevel
@@ -23,6 +24,7 @@ URGENT, WARNING, INFORMATION = RiskLevel.URGENT, RiskLevel.WARNING, RiskLevel.IN
         (ObjectClass.POLE, WARNING, Zone.CENTER, None, "Poteau devant"),
         (ObjectClass.TRUCK, URGENT, Zone.RIGHT, 12.0, "Camion à droite, 12 mètres"),
         (ObjectClass.STOP_SIGN, INFORMATION, Zone.RIGHT, 4.0, "Panneau stop à droite"),
+        (ObjectClass.PERSON, INFORMATION, Zone.LEFT, 1.2, "Personne à gauche, 1 mètre"),
     ],
 )
 def test_phrase_says_what_then_where_then_how_far(
@@ -34,13 +36,23 @@ def test_phrase_says_what_then_where_then_how_far(
 ) -> None:
     alert = alert_for(object_class, level, zone, distance_m)
 
-    assert phrase_of(alert, with_distance=True) == phrase
+    assert phrase_of(alert, DistanceWords.METERS) == phrase
 
 
 def test_no_distance_is_said_when_it_cannot_be_trusted() -> None:
     alert = alert_for(ObjectClass.CAR, URGENT, Zone.LEFT, 4.2)
 
-    assert phrase_of(alert, with_distance=False) == "Voiture à gauche"
+    assert phrase_of(alert, DistanceWords.NONE) == "Voiture à gauche"
+
+
+@pytest.mark.parametrize(
+    ("distance_m", "phrase"),
+    [(1.9, "Personne à gauche, proche"), (2.1, "Personne à gauche"), (None, "Personne à gauche")],
+)
+def test_a_rough_distance_is_said_without_a_number(distance_m: float | None, phrase: str) -> None:
+    alert = alert_for(ObjectClass.PERSON, INFORMATION, Zone.LEFT, distance_m)
+
+    assert phrase_of(alert, DistanceWords.NEAR) == phrase
 
 
 @pytest.mark.parametrize("object_class", list(ObjectClass))
@@ -48,7 +60,7 @@ def test_no_distance_is_said_when_it_cannot_be_trusted() -> None:
 def test_every_object_has_a_phrase_that_never_promises_safety(
     object_class: ObjectClass, level: RiskLevel
 ) -> None:
-    phrase = phrase_of(alert_for(object_class, level), with_distance=True).lower()
+    phrase = phrase_of(alert_for(object_class, level), DistanceWords.METERS).lower()
 
     assert phrase
     assert not any(word in phrase for word in ("pouvez", "traverser", "sûr", "libre"))

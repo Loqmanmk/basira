@@ -12,13 +12,13 @@ function play(...events: SessionEvent[]): SessionState {
 }
 
 const STARTED: SessionEvent[] = [{ type: "start" }, { type: "cameraReady" }];
-const ACTIVE: SessionEvent[] = [...STARTED, { type: "connected", distancesCalibrated: true }];
+const ACTIVE: SessionEvent[] = [...STARTED, { type: "connected", distances: "meters" }];
 
 describe("a normal session", () => {
   test("start, camera, connection, active", () => {
     expect(play({ type: "start" }).kind).toBe("requestingCamera");
     expect(play(...STARTED).kind).toBe("connecting");
-    expect(play(...ACTIVE)).toEqual({ kind: "active", hasToken: true, distancesCalibrated: true });
+    expect(play(...ACTIVE)).toEqual({ kind: "active", hasToken: true, distances: "meters" });
   });
 
   test("stopping returns to idle from any working state", () => {
@@ -28,8 +28,8 @@ describe("a normal session", () => {
   });
 
   test("the laptop says when distances cannot be trusted", () => {
-    expect(play(...STARTED, { type: "connected", distancesCalibrated: false })).toMatchObject({
-      distancesCalibrated: false,
+    expect(play(...STARTED, { type: "connected", distances: "none" })).toMatchObject({
+      distances: "none",
     });
   });
 });
@@ -39,7 +39,7 @@ describe("never fail silently", () => {
     const paused = play(...ACTIVE, { type: "silence" });
     expect(paused.kind).toBe("reconnecting");
 
-    expect(reduce(paused, { type: "connected", distancesCalibrated: true }).kind).toBe("active");
+    expect(reduce(paused, { type: "connected", distances: "meters" }).kind).toBe("active");
   });
 
   test.each([
@@ -91,7 +91,7 @@ test("the phone knows if the laptop was never found, or was lost during the walk
 
 describe("no impossible state", () => {
   test("a connection cannot appear before the camera", () => {
-    expect(play({ type: "connected", distancesCalibrated: true }).kind).toBe("idle");
+    expect(play({ type: "connected", distances: "meters" }).kind).toBe("idle");
   });
 
   test("silence means nothing when the assistance is not working", () => {

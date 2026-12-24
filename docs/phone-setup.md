@@ -39,7 +39,7 @@ Android may ask you to set a screen lock first, and may show a "network may be m
 uv run --project backend basira serve --wifi
 ```
 
-On Windows, a double-click on `demarrer-basira.cmd` does the same. Add `--phone my-phone` when the distances of the phone are corrected, and `--demo` to show on the laptop what the AI sees.
+On Windows, a double-click on `demarrer-basira.cmd` does the same. Add `--demo` to show on the laptop what the AI sees.
 
 - **Windows may ask about the firewall.** Allow **private networks only**.
 - Scan the QR code with the phone camera, and open the link in **Chrome**.
@@ -51,6 +51,10 @@ The phone keeps the code, so **you scan only once**. At the next starts no code 
 |---|---|
 | Show the code again, for the same phone | `uv run --project backend basira serve --wifi --pair` |
 | A lost phone, or a code seen by somebody | `uv run --project backend basira forget-phone`, then start again and scan the new code |
+
+### Measure the distances (once)
+
+Until this is done, the phone gives no distance, and it speaks late because the camera seems to place people too far. Follow "Correct the distances for a phone" in the [README](../README.md). If the lens, the model or its image size changes, do it again.
 
 ### Put the icon on the phone
 
@@ -73,6 +77,12 @@ The certificate, the code and the icon work for one address of the laptop. In th
 2. With TalkBack, one touch reads an element and a double tap activates it.
 3. With the eyes closed: start, ask for the state, and stop. The button **Arrêter l'assistance**, at the bottom, stops without holding a finger.
 
+## What the phone says
+
+- **By itself:** people ahead under 4 m, people and vehicles on a side under 2 m, and every danger. Each one once, then again only when it is clearly closer.
+- **One touch:** what is around, the nearest first.
+- **"Rien de détecté" does not mean that the way is free.** Basira misses things.
+
 ## If it does not work
 
 | What you see | What to do |
@@ -81,6 +91,7 @@ The certificate, the code and the icon work for one address of the laptop. In th
 | "Your connection is not private" | The certificate is not installed, or the laptop has a new address. Do not continue past this page: start again at step 1. |
 | "Caméra refusée" | In Chrome, touch the icon left of the address, then **Permissions**, and allow the camera. |
 | "Code manquant" or "Code refusé" | Start with `--pair`, and scan the code. |
+| "Basira is already running in another window" (on the laptop) | Close the other Basira window, then start again. |
 | "Ordinateur introuvable" | Start Basira on the laptop, and check that both are on the same Wi-Fi. |
 
 **Firewall rule.** In a PowerShell opened as administrator. It opens only the port of Basira, only on private networks, only to devices of the same network:

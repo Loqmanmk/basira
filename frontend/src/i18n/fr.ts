@@ -24,6 +24,8 @@ export function meters(count: number): string {
   return `${String(count)} mètre${count > 1 ? "s" : ""}`;
 }
 
+export const near = "proche";
+
 export const spoken = {
   welcome:
     "Bonjour. Je vous signale les dangers devant vous. Je ne remplace pas votre canne. Touchez l'écran pour entendre un exemple.",
@@ -35,7 +37,7 @@ export const spoken = {
   ready: "Touchez l'écran pour démarrer.",
   connecting: "Connexion.",
   active: "Assistance active.",
-  allGood: "Assistance active. Tout fonctionne.",
+  nothingDetected: "Assistance active. Rien de détecté.",
   stopped: "Assistance arrêtée.",
   lost: "Connexion perdue. Assistance en pause.",
   notFound:

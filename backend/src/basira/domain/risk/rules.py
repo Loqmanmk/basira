@@ -88,8 +88,8 @@ class ObstacleRule:
 
 
 @dataclass(frozen=True, slots=True)
-class LandmarkRule:
-    """Something useful to know that is not a danger."""
+class InformationRule:
+    """Something useful to know that is not in the way: a landmark, or somebody beside."""
 
     object_classes: frozenset[ObjectClass]
     zones: frozenset[Zone]

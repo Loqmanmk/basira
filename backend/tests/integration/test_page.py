@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from basira.domain.alert import DistanceWords
 from basira.infrastructure.clock import SystemClock
 from basira.infrastructure.settings import load_server_settings
 from basira.infrastructure.web.app import create_app
@@ -23,7 +24,7 @@ def client(page_dir: Path | None) -> TestClient:
         token="pairing-code-for-tests",  # noqa: S106  # a test value, not a secret
         allowed_origins={"https://192.168.1.20:8443"},
         new_processor=_no_processor,  # type: ignore[arg-type]
-        distances_calibrated=False,
+        distance_words=DistanceWords.NONE,
         clock=SystemClock(),
         page_dir=page_dir,
     )
