@@ -16,6 +16,21 @@ smoothing:
   min_measures_for_speed: 6
   min_span_for_speed_ms: 500
 
+# How the box of each object grows and moves. Boxes are steadier than distances, so this needs fewer
+# measures: a car can cross the whole image in 0.6 s.
+box_motion:
+  window_ms: 1000
+  min_measures: 3
+  min_span_ms: 200
+  # A side this close to the edge of the image is cut by it. Share of the image width.
+  edge_margin: 0.02
+
+# A person cannot be further than a very tall person who has the same size in the image. The angle
+# is the usual one of a phone held in landscape without zoom, not measured on each phone.
+person_size:
+  max_height_m: 1.9
+  vertical_view_deg: 45
+
 # Clips of one person filmed at distances measured with a tape.
 calibration:
   # Neighbouring images are almost the same, so some can be skipped.

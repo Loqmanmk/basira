@@ -29,6 +29,8 @@ const DARK_LIGHT = new Uint8ClampedArray([30, 30, 30, 255, 40, 40, 40, 255]);
 class FakeCamera implements CameraPort {
   answer: "ok" | "refused" | "unavailable" = "ok";
   light = NORMAL_LIGHT;
+  /** False: another app took the camera, or the phone stopped it. */
+  live = true;
   started = 0;
   stopped = 0;
   async start() {
@@ -36,6 +38,7 @@ class FakeCamera implements CameraPort {
     return Promise.resolve(this.answer);
   }
   async capture(): Promise<Capture | null> {
+    if (!this.live) return Promise.resolve(null);
     return Promise.resolve({ jpeg: new Uint8Array([0xff, 0xd8, 0xff]), rgba: this.light });
   }
   stop(): void {
@@ -129,6 +132,8 @@ async function startActive(world: ReturnType<typeof setup>, distances: DistanceW
 }
 
 const CAR_LEFT: Alert = { object: "car", level: "urgent", zone: "left", distanceM: 4.2 };
+
+const NOTHING_SEEN: ServerMessage = { type: "result", frame: 1, alert: null, around: [] };
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -324,23 +329,85 @@ describe("never fail silently", () => {
 
     for (let step = 0; step < 14; step += 1) {
       await vi.advanceTimersByTimeAsync(500);
-      world.laptop.says({ type: "heartbeat" });
+      world.laptop.says(NOTHING_SEEN);
     }
 
     expect(world.laptop.closed).toBe(0);
     expect(world.states.at(-1)?.kind).toBe("active");
   });
 
-  test("heartbeats keep the session alive", async () => {
+  test("heartbeats keep the session alive while one image takes longer", async () => {
     const world = setup();
     await startActive(world);
 
-    for (let step = 0; step < 6; step += 1) {
+    for (let step = 0; step < 5; step += 1) {
       await vi.advanceTimersByTimeAsync(500);
       world.laptop.says({ type: "heartbeat" });
     }
 
     expect(world.states.at(-1)?.kind).toBe("active");
+  });
+
+  test("heartbeats do not hide an AI that no longer answers the images", async () => {
+    const world = setup();
+    await startActive(world);
+
+    for (let step = 0; step < 7; step += 1) {
+      await vi.advanceTimersByTimeAsync(500);
+      world.laptop.says({ type: "heartbeat" });
+    }
+
+    expect(world.states.at(-1)?.kind).toBe("reconnecting");
+    expect(world.speaker.spoken.at(-1)).toBe("Connexion perdue. Assistance en pause.");
+  });
+
+  test("a camera that stops is said, with what to do", async () => {
+    const world = setup();
+    await startActive(world);
+    world.laptop.says(NOTHING_SEEN);
+    world.camera.live = false;
+
+    for (let step = 0; step < 8; step += 1) {
+      await vi.advanceTimersByTimeAsync(500);
+      world.laptop.says({ type: "heartbeat" });
+    }
+
+    expect(world.states.at(-1)).toMatchObject({ kind: "error", reason: "cameraStopped" });
+    expect(world.speaker.spoken.at(-1)).toContain("La caméra s'est arrêtée");
+
+    world.camera.live = true;
+    world.assistant.start();
+    await settle();
+    expect(world.camera.started).toBe(2);
+  });
+
+  test("one missed image does not stop the next ones", async () => {
+    const world = setup();
+    world.camera.live = false;
+    await startActive(world);
+    expect(world.laptop.frames).toHaveLength(0);
+
+    world.camera.live = true;
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(world.laptop.frames).toHaveLength(1);
+  });
+
+  test("after a short Wi-Fi cut, the laptop still busy with the old session is asked again", async () => {
+    const world = setup();
+    await startActive(world);
+    await vi.advanceTimersByTimeAsync(1600);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(world.laptop.opened).toBe(2);
+
+    world.laptop.closes(4409);
+    await settle();
+    expect(world.states.at(-1)?.kind).toBe("reconnecting");
+
+    await vi.advanceTimersByTimeAsync(2100);
+    world.laptop.says({ type: "ready", distances: "meters" });
+    await settle();
+    expect(world.speaker.spoken.at(-1)).toBe("Assistance active.");
   });
 
   test("a refused camera is explained, and no connection is opened", async () => {

@@ -105,3 +105,10 @@ def test_an_object_keeps_its_number_while_the_camera_turns(tracker: BotSortTrack
         numbers.add(tracked.track_id)
 
     assert len(numbers) == 1
+
+
+def test_the_scene_moves_left_when_the_camera_turns_right(tracker: BotSortTracker) -> None:
+    """32 pixels of 640 in each image: 5% of the width."""
+    seen = [tracker.update(street(32 * i), [car()])[0].scene_x for i in range(5)]
+
+    assert seen == pytest.approx([0, -0.05, -0.10, -0.15, -0.20], abs=0.005)

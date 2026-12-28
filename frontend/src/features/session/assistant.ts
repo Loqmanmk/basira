@@ -11,6 +11,9 @@ import { initialState, reduce, type SessionEvent, type SessionState } from "./ma
 
 /** The laptop answers every image, and sends a heartbeat when idle: silence means trouble. */
 const SILENCE_MS = 1500;
+/** Heartbeats prove that the laptop is there, not that the AI answers the images. */
+const NO_RESULT_MS = 3000;
+const CAPTURE_RETRY_MS = 250;
 const RETRY_MS = 2000;
 /** 10 images per second. The laptop closes the connection above 15, to stop a flood. */
 const MIN_IMAGE_GAP_MS = 100;
@@ -30,6 +33,7 @@ export interface Capture {
 
 export interface CameraPort {
   start(): Promise<"ok" | "refused" | "unavailable">;
+  /** `null` when there is no new image. Never the last image again. */
   capture(): Promise<Capture | null>;
   stop(): void;
 }
@@ -71,6 +75,8 @@ export class Assistant {
   /** Each connection gets a number: callbacks from an older one are ignored. */
   private generation = 0;
   private lastMessageAt = 0;
+  private lastResultAt = 0;
+  private cameraFailing = false;
   private frameId = 0;
   private lastImageAt = 0;
   /** `null` until the laptop answers: the phone must not say that it sees nothing. */
@@ -145,6 +151,8 @@ export class Assistant {
         this.deps.voice.say(spoken.active, "interrupt");
         this.deps.feedback.cue(before.kind === "reconnecting" ? "back" : "start");
         this.lastMessageAt = Date.now();
+        this.lastResultAt = Date.now();
+        this.cameraFailing = false;
         this.around = null;
         this.startWatch();
         void this.sendNextImage();
@@ -236,6 +244,7 @@ export class Assistant {
       this.clearAttempt();
       this.dispatch({ type: "connected", distances: message.distances });
     } else if (message.type === "result" && this.state.kind === "active") {
+      this.lastResultAt = Date.now();
       this.around = message.around;
       if (message.alert !== null) {
         this.announce(message.alert);
@@ -268,7 +277,16 @@ export class Assistant {
     const capture = await this.deps.camera.capture();
     // While the camera worked, the person may have stopped, or the connection may have changed:
     // an image taken for an old connection is dropped, so only one image is ever in flight.
-    if (capture === null || !this.isActive() || connection !== this.openedConnection()) {
+    if (!this.isActive() || connection !== this.openedConnection()) {
+      return;
+    }
+    this.cameraFailing = capture === null;
+    if (capture === null) {
+      setTimeout(() => {
+        if (connection === this.openedConnection()) {
+          void this.sendNextImage();
+        }
+      }, CAPTURE_RETRY_MS);
       return;
     }
     this.checkPhone(capture);
@@ -305,8 +323,14 @@ export class Assistant {
   private startWatch(): void {
     this.stopWatch();
     this.watch = setInterval(() => {
-      if (this.state.kind === "active" && Date.now() - this.lastMessageAt >= SILENCE_MS) {
+      if (this.state.kind !== "active") {
+        return;
+      }
+      const now = Date.now();
+      if (now - this.lastMessageAt >= SILENCE_MS) {
         this.dispatch({ type: "silence" });
+      } else if (now - this.lastResultAt >= NO_RESULT_MS) {
+        this.dispatch({ type: this.cameraFailing ? "cameraStopped" : "silence" });
       }
     }, WATCH_EVERY_MS);
   }

@@ -17,7 +17,16 @@ approaching_vehicle:
   side_edge_margin: 0.02
   # ... unless it is wider than half of the image: then it is close in front, not entering.
   side_edge_max_width: 0.5
+  # What comes closer must grow in the image: 0.2 is 20% larger each second. A vehicle 3 to 4 s away
+  # grows by 25 to 33%. On stock videos, most false urgent alerts were vehicles whose measured
+  # distance fell while their size did not change.
+  min_growth_per_s: 0.2
   time_to_contact_s: { enter: 3.0, exit: 4.0 }
+
+# A vehicle that cuts the path. In image widths per second, without the movement of the camera.
+crossing_vehicle:
+  min_sideways_per_s: 0.3
+  distance_m: { enter: 5.0, exit: 6.0 }
 
 # Vehicles, stairs and poles in the center.
 obstacle:

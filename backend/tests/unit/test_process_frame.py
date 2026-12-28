@@ -24,8 +24,10 @@ IMAGE = np.zeros((72, 128, 3), dtype=np.uint8)
 FRAME_MS = 100
 
 
-def seen(object_class: ObjectClass, center_x: float = 0.5) -> Detection:
-    box = BoundingBox(x_min=center_x - 0.1, y_min=0.4, x_max=center_x + 0.1, y_max=0.8)
+def seen(object_class: ObjectClass, center_x: float = 0.5, size: float = 0.2) -> Detection:
+    box = BoundingBox(
+        x_min=center_x - size / 2, y_min=0.6 - size, x_max=center_x + size / 2, y_max=0.6 + size
+    )
     return Detection(object_class=object_class, box=box, confidence=0.9)
 
 
@@ -60,13 +62,56 @@ class Street:
 def test_a_fast_car_becomes_one_urgent_alert() -> None:
     street = Street()
 
-    results = [street.next_image(30 - 0.8 * i, seen(ObjectClass.CAR, 0.15)) for i in range(30)]
+    results = [
+        street.next_image(30 - 0.8 * i, seen(ObjectClass.CAR, 0.2, size=1.8 / (30 - 0.8 * i)))
+        for i in range(30)
+    ]
 
     alerts = [result.alert for result in results if result.alert is not None]
     assert [(alert.level, alert.zone) for alert in alerts] == [(RiskLevel.URGENT, Zone.LEFT)]
     distance_m = alerts[0].distance_m
     assert distance_m is not None
     assert 21 < distance_m < 24, "about 3 seconds before contact at 8 m/s"
+
+
+def test_a_car_that_does_not_grow_is_not_approaching() -> None:
+    """The depth model sees it 8 m/s closer, but its size in the image does not change."""
+    street = Street()
+
+    results = [street.next_image(30 - 0.8 * i, seen(ObjectClass.CAR, 0.2)) for i in range(28)]
+
+    assert [r.alert for r in results if r.alert and r.alert.level is RiskLevel.URGENT] == []
+
+
+def test_a_car_that_crosses_close_in_front_is_urgent() -> None:
+    street = Street()
+
+    results = [street.next_image(4.0, seen(ObjectClass.CAR, 0.85 - 0.05 * i)) for i in range(10)]
+
+    first = next(result.alert for result in results if result.alert is not None)
+    assert first.level is RiskLevel.URGENT
+
+
+def test_a_fast_crossing_is_said_before_the_car_has_passed() -> None:
+    """Seen in Beni Mellal: a car crossed the whole image in 0.7 s."""
+    street = Street()
+
+    alerts = [
+        street.next_image(4.0, seen(ObjectClass.CAR, 0.89 - 0.09 * i)).alert for i in range(4)
+    ]
+
+    assert [alert.level for alert in alerts if alert is not None] == [RiskLevel.URGENT]
+
+
+def test_a_person_who_fills_the_image_is_close_whatever_the_depth_says() -> None:
+    street = Street()
+
+    for _ in range(3):
+        result = street.next_image(6.0, seen(ObjectClass.PERSON, size=0.4))
+
+    assert result.alert is not None
+    assert result.alert.level is RiskLevel.WARNING
+    assert result.alert.distance_m == pytest.approx(2.87, abs=0.01)
 
 
 def test_walking_past_a_parked_car_is_said_once_without_alarm() -> None:
@@ -82,10 +127,10 @@ def test_each_result_tells_what_is_around() -> None:
     street = Street()
 
     for _ in range(3):
-        result = street.next_image(6.0, seen(ObjectClass.PERSON, 0.1))
+        result = street.next_image(5.0, seen(ObjectClass.PERSON, 0.1))
 
     assert result.alert is None, "too far to speak without being asked"
-    assert result.around == [Nearby(ObjectClass.PERSON, Zone.LEFT, 6.0)]
+    assert result.around == [Nearby(ObjectClass.PERSON, Zone.LEFT, 5.0)]
 
 
 def test_each_object_comes_with_its_confirmed_level() -> None:
@@ -214,7 +259,10 @@ def test_a_speed_is_trusted_only_after_half_a_second() -> None:
     """Early speeds come from too few measures: on stock videos they made most false alerts."""
     street = Street()
 
-    results = [street.next_image(12 - 0.8 * i, seen(ObjectClass.CAR, 0.3)) for i in range(12)]
+    results = [
+        street.next_image(12 - 0.8 * i, seen(ObjectClass.CAR, 0.3, size=1.2 / (12 - 0.8 * i)))
+        for i in range(12)
+    ]
 
     first_alert = next(result for result in results if result.alert is not None)
     assert 500 <= first_alert.captured_at_ms <= 700
@@ -224,7 +272,10 @@ def test_a_fast_phone_still_waits_half_a_second_for_a_speed() -> None:
     """At 20 images per second, 6 measures take only 250 ms: the time limit must hold too."""
     street = Street(frame_ms=50)
 
-    results = [street.next_image(12 - 0.4 * i, seen(ObjectClass.CAR, 0.3)) for i in range(24)]
+    results = [
+        street.next_image(12 - 0.4 * i, seen(ObjectClass.CAR, 0.3, size=0.9 / (12 - 0.4 * i)))
+        for i in range(24)
+    ]
 
     first_alert = next(result for result in results if result.alert is not None)
     assert first_alert.captured_at_ms >= 500

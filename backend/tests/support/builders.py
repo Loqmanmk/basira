@@ -29,6 +29,8 @@ def tracked(
     distance_m: float | None,
     *,
     closing_speed_mps: float | None = None,
+    growth_per_s: float | None = 0.5,
+    sideways_per_s: float | None = None,
     zone: Zone = Zone.CENTER,
     track_id: int = 1,
 ) -> TrackedObject:
@@ -38,6 +40,8 @@ def tracked(
         box=box_in(zone),
         distance_m=distance_m,
         closing_speed_mps=closing_speed_mps,
+        growth_per_s=growth_per_s,
+        sideways_per_s=sideways_per_s,
     )
 
 

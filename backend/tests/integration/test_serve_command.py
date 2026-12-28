@@ -10,6 +10,8 @@ from fakes import FakeDepthEstimator, FakeDetector
 from fastapi.testclient import TestClient
 
 from basira import cli
+from basira.application.ports import DepthMap, Image
+from basira.domain.detection import Detection
 
 
 @pytest.fixture
@@ -41,6 +43,30 @@ def test_without_https_only_this_laptop_can_connect(
     assert config.host == "127.0.0.1"
     assert config.ssl_certfile is None
     assert "http://127.0.0.1:8443/#token=" in capsys.readouterr().out
+
+
+def test_the_first_image_of_the_phone_does_not_wait_for_a_cold_model(
+    started: list[uvicorn.Config], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first image of a cold model took 3.7 s: the phone would think that the AI stopped."""
+    used: list[str] = []
+
+    class Detector(FakeDetector):
+        def detect(self, image: Image) -> list[Detection]:
+            used.append("detector")
+            return []
+
+    class Estimator(FakeDepthEstimator):
+        def estimate(self, image: Image) -> DepthMap:
+            used.append("depth")
+            return super().estimate(image)
+
+    monkeypatch.setattr(cli, "build_detector", lambda *_: Detector())
+    monkeypatch.setattr(cli, "build_depth_estimator", lambda *_: Estimator())
+
+    cli.main(["serve"])
+
+    assert used == ["detector", "depth"]
 
 
 def test_with_https_the_phone_on_the_wifi_can_connect(

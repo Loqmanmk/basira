@@ -50,6 +50,9 @@ class TrackedDetection:
     track_id: int
     """The same number as long as the object is followed."""
     detection: Detection
+    scene_x: float = 0.0
+    """How far the whole scene has moved to the right since the start, as a share of the image
+    width. It moves when the camera turns, and not when only the object moves."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +74,10 @@ class TrackedObject:
     distance_m: float | None
     closing_speed_mps: float | None
     """How fast the object gets closer. Negative when it moves away."""
+    growth_per_s: float | None = None
+    """How fast the box grows: 0.3 is about 30% larger each second."""
+    sideways_per_s: float | None = None
+    """In image widths per second, positive to the right, without the movement of the camera."""
 
     def __post_init__(self) -> None:
         if self.distance_m is not None and not 0 <= self.distance_m < math.inf:

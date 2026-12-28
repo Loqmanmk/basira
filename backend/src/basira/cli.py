@@ -13,14 +13,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from statistics import fmean
 
+import numpy as np
 import segno
 import uvicorn
 
 from basira.application.analyze_video import AnalysisReport, VideoClock, analyze_video
 from basira.application.errors import UserError
+from basira.application.frame_result import FrameResult
 from basira.application.live_setup import LiveMeasurer, measure_at
 from basira.application.measure_clip import ClipMeasurer
+from basira.application.ports import DepthEstimator, Image, ObjectDetector
+from basira.application.process_frame import FrameProcessor
 from basira.application.sampling import sample
+from basira.application.score_alerts import ClipScore, score_alerts
 from basira.bootstrap import (
     build_clip_measurer,
     build_depth_estimator,
@@ -28,7 +33,7 @@ from basira.bootstrap import (
     build_frame_processor,
     build_tracker,
 )
-from basira.domain.alert import DistanceWords
+from basira.domain.alert import Alert, DistanceWords
 from basira.domain.calibration import DistanceCorrection, Measure, fit_correction
 from basira.infrastructure.clock import SystemClock
 from basira.infrastructure.settings import (
@@ -39,6 +44,7 @@ from basira.infrastructure.settings import (
     ProfileSettings,
     ServerSettings,
     load_distance_settings,
+    load_marks,
     load_model_catalog,
     load_phone,
     load_pipeline_settings,
@@ -78,6 +84,10 @@ _CERTIFICATE_DIR = _BACKEND_DIR.parent / "certificates"
 _PHONE_NAME = re.compile(r"[a-z0-9-]+")
 # 1.5m.mp4, or 1,5m.mp4 as written in French.
 _CLIP_NAME = re.compile(r"(\d+(?:[.,]\d+)?)m\.(?:mp4|mov)", re.IGNORECASE)
+
+# The size of the images sent by the phone.
+_WARM_UP_WIDTH_PX = 960
+_WARM_UP_HEIGHT_PX = 540
 
 _logger = logging.getLogger(__name__)
 
@@ -121,6 +131,12 @@ def _parser() -> argparse.ArgumentParser:
     analyze.add_argument("--model", help="use this detector instead of the one in the profile")
     analyze.set_defaults(run=_analyze)
 
+    evaluate = commands.add_parser("evaluate", help="compare the alerts with dangers marked by eye")
+    evaluate.add_argument("marks", type=Path, help="the .yaml file with the marked dangers")
+    evaluate.add_argument("--videos", type=Path, required=True, help="the folder of the videos")
+    evaluate.add_argument("--phone", help="correct the distances for this phone")
+    evaluate.set_defaults(run=_evaluate)
+
     calibrate = commands.add_parser("calibrate", help="compute the distance correction of a phone")
     calibrate.set_defaults(run=_calibrate)
     check = commands.add_parser("check-distance", help="measure the distance error on other clips")
@@ -147,7 +163,7 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--hotspot", action="store_true", help="use the laptop's own Wi-Fi, for example outside"
         )
-    for command in (analyze, calibrate, check, setup, serve):
+    for command in (analyze, evaluate, calibrate, check, setup, serve):
         command.add_argument("--profile", choices=["gpu", "cpu"], default="gpu")
     return parser
 
@@ -190,6 +206,106 @@ def _analyze(arguments: argparse.Namespace) -> None:
     _log_report(report, arguments.output, words)
 
 
+class _NoVideo:
+    """`evaluate` needs the alerts only, not a copy of the video."""
+
+    def write(self, image: Image, result: FrameResult) -> None:
+        pass
+
+
+def _evaluate(arguments: argparse.Namespace) -> None:
+    marks = load_marks(arguments.marks)
+    files = {name: arguments.videos / f"{name}.mp4" for name in marks.clips}
+    missing = [str(file) for file in files.values() if not file.is_file()]
+    if missing:
+        raise UserError(f"these marked videos were not found: {', '.join(missing)}")
+
+    profile = load_profile(_CONFIG_DIR / f"{arguments.profile}.yaml")
+    catalog = load_model_catalog(_CONFIG_DIR / "models.yaml")
+    pipeline = load_pipeline_settings(_CONFIG_DIR / "pipeline.yaml")
+    risk = load_risk_settings(_CONFIG_DIR / "risk.yaml")
+    distance = load_distance_settings(_CONFIG_DIR / "distance.yaml")
+    phone = None if arguments.phone is None else _load_phone(arguments.phone, profile.depth)
+    words = _words_for(phone, distance.goal)
+    detector = build_detector(profile.detector, catalog, _MODELS_DIR)
+    estimator = build_depth_estimator(profile.depth, catalog, _MODELS_DIR)
+
+    def new_processor(clock: VideoClock) -> FrameProcessor:
+        return build_frame_processor(
+            detector=detector,
+            tracker=build_tracker(pipeline.tracker),
+            estimator=estimator,
+            risk=risk,
+            distance=distance,
+            correction=_correction_of(phone),
+            clock=clock,
+        )
+
+    scores: list[ClipScore] = []
+    seconds = 0.0
+    for name, clip in marks.clips.items():
+        clock = VideoClock()
+        with VideoReader(files[name], max_frame_pixels=profile.video.max_frame_pixels) as reader:
+            images = sample(reader, images_per_second=pipeline.images_per_second)
+            report = analyze_video(images, new_processor(clock), _NoVideo(), clock)
+        score = score_alerts(
+            report.alerts,
+            [event.to_event() for event in clip.events],
+            tolerance_ms=pipeline.mark_tolerance_ms,
+        )
+        _log_score(name, report.alerts, score, words)
+        scores.append(score)
+        seconds += clock.now_ms() / 1000
+    _log_total(scores, seconds)
+
+
+def _log_score(name: str, alerts: Sequence[Alert], score: ClipScore, words: DistanceWords) -> None:
+    for alert in alerts:
+        if alert in score.unexpected:
+            verdict = "nothing marked"
+        else:
+            verdict = "too strong" if alert in score.false_urgent else "correct"
+        _logger.info(
+            "clip=%s said time=%.1f level=%s phrase=%r: %s",
+            name,
+            alert.captured_at_ms / 1000,
+            alert.level.name.lower(),
+            phrase_of(alert, words),
+            verdict,
+        )
+    for event in score.missed:
+        _logger.info(
+            "clip=%s MISSED time=%.1f-%.1f %s",
+            name,
+            event.start_ms / 1000,
+            event.end_ms / 1000,
+            event.note,
+        )
+
+
+def _log_total(scores: Sequence[ClipScore], seconds: float) -> None:
+    caught = [event for score in scores for event in score.caught]
+    missed = [event for score in scores for event in score.missed]
+    urgent = [event for event in caught if event.urgent]
+    false_urgent = sum(len(score.false_urgent) for score in scores)
+    delays_ms = [delay for score in scores for delay in score.delays_ms]
+    _logger.info("dangers caught=%d of %d", len(caught), len(caught) + len(missed))
+    _logger.info(
+        "urgent dangers caught=%d of %d",
+        len(urgent),
+        len(urgent) + sum(event.urgent for event in missed),
+    )
+    _logger.info(
+        "false urgent alerts=%d, %.1f per minute (videos=%.0f s)",
+        false_urgent,
+        false_urgent * 60 / seconds,
+        seconds,
+    )
+    _logger.info("alerts with nothing marked=%d", sum(len(score.unexpected) for score in scores))
+    if delays_ms:
+        _logger.info("mean delay after the mark=%.1f s", fmean(delays_ms) / 1000)
+
+
 def _log_report(report: AnalysisReport, output: Path, words: DistanceWords) -> None:
     for alert in report.alerts:
         minutes, seconds = divmod(alert.captured_at_ms / 1000, 60)
@@ -212,6 +328,13 @@ def _log_report(report: AnalysisReport, output: Path, words: DistanceWords) -> N
     )
 
 
+def _warm_up(detector: ObjectDetector, estimator: DepthEstimator) -> None:
+    """The first image takes seconds on a cold model: spend them before the phone connects."""
+    image = np.zeros((_WARM_UP_HEIGHT_PX, _WARM_UP_WIDTH_PX, 3), dtype=np.uint8)
+    detector.detect(image)
+    estimator.estimate(image)
+
+
 def _serve(arguments: argparse.Namespace) -> None:
     # Without HTTPS the video would travel unencrypted, so the server stays on this laptop.
     settings = load_server_settings(_CONFIG_DIR / "server.yaml")
@@ -232,6 +355,8 @@ def _serve(arguments: argparse.Namespace) -> None:
     # The models are loaded once and shared. Each session gets its own memory of objects.
     detector = build_detector(profile.detector, catalog, _MODELS_DIR)
     estimator = build_depth_estimator(profile.depth, catalog, _MODELS_DIR)
+
+    _warm_up(detector, estimator)
 
     feed = None
     if arguments.demo:

@@ -55,6 +55,12 @@ export const errors = {
       "Caméra refusée. Demandez de l'aide pour l'autoriser dans les réglages, puis touchez l'écran.",
     action: "Touchez pour réessayer",
   },
+  cameraStopped: {
+    title: "Caméra arrêtée",
+    detail: "Une autre application l'utilise peut-être.",
+    spoken: "La caméra s'est arrêtée. Assistance en pause. Touchez l'écran pour réessayer.",
+    action: "Touchez pour réessayer",
+  },
   noToken: {
     title: "Code manquant",
     detail: "Scannez le code affiché sur l'ordinateur.",

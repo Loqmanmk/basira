@@ -1,5 +1,6 @@
 """A real server on a real port, with real encryption. The certificate is made like the phone's."""
 
+import gc
 import io
 import json
 import socket
@@ -7,6 +8,7 @@ import ssl
 import struct
 import threading
 import time
+import warnings
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -85,6 +87,11 @@ class RunningServer:
     def __exit__(self, *_: object) -> None:
         self.server.should_exit = True
         self.thread.join(timeout=10)
+        # A refused connection may still be closing when the server stops. Clean it here: otherwise
+        # Python does it during a later test, which then fails for no reason of its own.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", ResourceWarning)
+            gc.collect()
 
     def trusted(self) -> ssl.SSLContext:
         context = ssl.create_default_context()

@@ -8,6 +8,7 @@ from basira.domain.geometry import BoundingBox, Zone
 from basira.domain.hazard import RiskLevel
 from basira.domain.risk.rules import (
     ApproachingVehicleRule,
+    CrossingVehicleRule,
     InformationRule,
     ObstacleRule,
     Threshold,
@@ -18,8 +19,10 @@ APPROACHING = ApproachingVehicleRule(
     max_closing_speed_mps=30.0,
     side_edge_margin=0.02,
     side_edge_max_width=0.5,
+    min_growth_per_s=0.1,
     time_to_contact_s=Threshold(enter=3.0, exit=4.0),
 )
+CROSSING = CrossingVehicleRule(min_sideways_per_s=0.3, distance_m=Threshold(enter=5.0, exit=6.0))
 OBSTACLE = ObstacleRule(
     object_classes=frozenset({ObjectClass.POLE}),
     urgent_distance_m=Threshold(enter=1.5, exit=1.8),
@@ -200,3 +203,63 @@ class TestInformation:
         level = INFORMATION.assess(obj, Zone.CENTER, RiskLevel.INFORMATION)
 
         assert level is RiskLevel.INFORMATION
+
+
+class TestVehicleThatDoesNotGrow:
+    """Its measured distance falls, but its size does not change: the measure is wrong."""
+
+    @pytest.mark.parametrize("growth", [0.0, 0.09, -0.3, None])
+    def test_it_is_not_approaching(self, growth: float | None) -> None:
+        obj = tracked(ObjectClass.CAR, 10.0, closing_speed_mps=8.0, growth_per_s=growth)
+
+        assert APPROACHING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    def test_enough_growth_confirms_the_approach(self) -> None:
+        obj = tracked(ObjectClass.CAR, 10.0, closing_speed_mps=8.0, growth_per_s=0.1)
+
+        assert APPROACHING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.URGENT
+
+
+class TestCrossingVehicle:
+    @pytest.mark.parametrize(
+        ("zone", "speed"),
+        [
+            (Zone.RIGHT, -0.3),
+            (Zone.LEFT, 0.3),
+            (Zone.CENTER, 0.3),
+            (Zone.CENTER, -0.3),
+        ],
+    )
+    def test_a_close_vehicle_that_cuts_the_path_is_urgent(self, zone: Zone, speed: float) -> None:
+        obj = tracked(ObjectClass.CAR, 4.0, sideways_per_s=speed)
+
+        assert CROSSING.assess(obj, zone, RiskLevel.IGNORE) is RiskLevel.URGENT
+
+    @pytest.mark.parametrize(("zone", "speed"), [(Zone.RIGHT, 0.6), (Zone.LEFT, -0.6)])
+    def test_a_vehicle_that_leaves_the_path_is_ignored(self, zone: Zone, speed: float) -> None:
+        """Also what a parked car does when the person walks past it."""
+        obj = tracked(ObjectClass.CAR, 4.0, sideways_per_s=speed)
+
+        assert CROSSING.assess(obj, zone, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    @pytest.mark.parametrize("speed", [0.29, 0.0, None])
+    def test_a_slow_vehicle_is_ignored(self, speed: float | None) -> None:
+        obj = tracked(ObjectClass.CAR, 4.0, sideways_per_s=speed)
+
+        assert CROSSING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    @pytest.mark.parametrize("distance_m", [5.0, None])
+    def test_a_far_or_unmeasured_vehicle_is_ignored(self, distance_m: float | None) -> None:
+        obj = tracked(ObjectClass.CAR, distance_m, sideways_per_s=0.6)
+
+        assert CROSSING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    def test_it_stays_urgent_until_it_is_clearly_further(self) -> None:
+        obj = tracked(ObjectClass.CAR, 5.5, sideways_per_s=0.6)
+
+        assert CROSSING.assess(obj, Zone.CENTER, RiskLevel.URGENT) is RiskLevel.URGENT
+
+    def test_a_person_who_crosses_is_not_a_vehicle(self) -> None:
+        obj = tracked(ObjectClass.PERSON, 3.0, sideways_per_s=0.6)
+
+        assert CROSSING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE

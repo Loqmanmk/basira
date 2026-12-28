@@ -39,7 +39,10 @@ export class BrowserCamera implements CameraPort {
 
   async capture(): Promise<Capture | null> {
     const { videoWidth, videoHeight } = this.video;
-    if (this.stream === null || videoWidth === 0 || videoHeight === 0) {
+    // When the phone takes the camera away, the video keeps showing its last image.
+    const track = this.stream?.getVideoTracks()[0];
+    const isLive = track?.readyState === "live" && !track.muted;
+    if (!isLive || videoWidth === 0 || videoHeight === 0) {
       return null;
     }
     const scale = Math.min(1, SEND_WIDTH_PX / videoWidth);

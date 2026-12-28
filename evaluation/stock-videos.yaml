@@ -1,0 +1,52 @@
+# What a walking person should hear in five free videos from Pexels.
+#
+# Marked by eye on 2026-12-28, one image per second, BEFORE running Basira on them.
+# Marked by the AI assistant that wrote the code, not by the author or a blind person: the marks
+# are a first check, not the final proof. Distances were guessed from the images.
+#
+# required: a miss counts as a danger missed. Without it, an alert is correct but not expected:
+#           in a crowd, nobody wants to hear about every person.
+# urgent:   "Stop" is justified. An urgent alert that matches no such event is a false urgent alert.
+clips:
+  day-pavement:
+    source: https://www.pexels.com/video/3874684/
+    events:
+      - {start_s: 0.5, end_s: 3.5, objects: [car, truck], zones: [left, center], required: true, urgent: true, note: pickup coming towards the person on the road}
+      - {start_s: 16.0, end_s: 21.5, objects: [car, truck], zones: [left, center, right], required: true, urgent: true, note: work truck turning across the path ahead}
+      - {start_s: 20.0, end_s: 26.3, objects: [crosswalk], zones: [center], required: true, urgent: false, note: yellow crosswalk at the end of the pavement}
+      - {start_s: 20.0, end_s: 26.3, objects: [pole], zones: [center, right], required: false, urgent: false, note: yellow post and lamp posts}
+  night-street:
+    source: https://www.pexels.com/video/6734151/
+    events:
+      - {start_s: 0.0, end_s: 11.0, objects: [person], zones: [left, center], required: true, urgent: true, note: man walking just ahead}
+      - {start_s: 4.5, end_s: 7.5, objects: [person], zones: [left, center], required: true, urgent: true, note: "man in black coming, passes very close"}
+      - {start_s: 6.8, end_s: 11.5, objects: [person], zones: [center, right], required: true, urgent: true, note: woman in blue passing close}
+      - {start_s: 0.0, end_s: 6.5, objects: [car], zones: [right], required: false, urgent: false, note: "car close on the right, not moving"}
+      - {start_s: 4.0, end_s: 13.5, objects: [motorcycle, person], zones: [center, right], required: false, urgent: false, note: tricycle and riders on the right}
+      - {start_s: 11.0, end_s: 14.0, objects: [bicycle, person], zones: [center, right], required: true, urgent: true, note: cyclist coming straight on}
+      - {start_s: 13.0, end_s: 16.9, objects: [motorcycle, car, bus, truck], zones: [center], required: true, urgent: true, note: loaded motorbike and van in the path}
+      - {start_s: 10.0, end_s: 16.9, objects: [car], zones: [right], required: false, urgent: false, note: line of cars on the right}
+      - {start_s: 11.5, end_s: 16.9, objects: [person], zones: [left], required: false, urgent: false, note: people on the covered pavement}
+      - {start_s: 11.0, end_s: 16.9, objects: [pole], zones: [left, center], required: false, urgent: false, note: blue and white post}
+  dusk-crosswalk:
+    source: https://www.pexels.com/video/41430211/
+    events:
+      - {start_s: 0.0, end_s: 10.0, objects: [crosswalk], zones: [center], required: true, urgent: false, note: white crosswalk just ahead}
+      - {start_s: 5.0, end_s: 9.5, objects: [person, motorcycle], zones: [left], required: true, urgent: false, note: delivery rider stopping very close}
+      - {start_s: 0.0, end_s: 10.0, objects: [motorcycle], zones: [left, center], required: false, urgent: true, note: the motorbike that carries the camera}
+      - {start_s: 0.0, end_s: 10.0, objects: [pole], zones: [left, center], required: false, urgent: false, note: traffic light and lamp post}
+  steps:
+    source: https://www.pexels.com/video/10587120/
+    events:
+      - {start_s: 0.0, end_s: 9.4, objects: [stairs], zones: [left, center], required: true, urgent: false, note: "concrete steps just ahead, seen from the ground"}
+      - {start_s: 0.5, end_s: 3.5, objects: [person], zones: [center, right], required: true, urgent: true, note: man stepping in front of the camera}
+  crowd:
+    source: https://www.pexels.com/video/8275531/
+    events:
+      - {start_s: 0.0, end_s: 46.4, objects: [person], zones: [left, center, right], required: false, urgent: false, note: people everywhere in a pedestrian street}
+      - {start_s: 2.0, end_s: 4.0, objects: [person], zones: [center, right], required: true, urgent: true, note: man in white coming straight on}
+      - {start_s: 5.5, end_s: 8.0, objects: [person], zones: [left, center], required: true, urgent: true, note: "woman coming, passes very close"}
+      - {start_s: 8.0, end_s: 11.0, objects: [person], zones: [left, center], required: true, urgent: true, note: "group coming, passes very close"}
+      - {start_s: 16.5, end_s: 19.0, objects: [person], zones: [center], required: true, urgent: true, note: woman with a red bag stepping in front}
+      - {start_s: 21.0, end_s: 23.8, objects: [person], zones: [left, center], required: true, urgent: true, note: two men passing very close}
+      - {start_s: 31.5, end_s: 37.0, objects: [person], zones: [left, center], required: true, urgent: true, note: man in a dark shirt stepping in front}

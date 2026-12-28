@@ -5,7 +5,7 @@
 import type { DistanceWords } from "../../services/protocol";
 
 export type ErrorReason =
-  "cameraRefused" | "noToken" | "badToken" | "busy" | "aiStopped" | "unsupported";
+  "cameraRefused" | "cameraStopped" | "noToken" | "badToken" | "busy" | "aiStopped" | "unsupported";
 
 export type SessionState =
   | { readonly kind: "idle"; readonly hasToken: boolean }
@@ -26,16 +26,20 @@ export type SessionEvent =
   | { readonly type: "cameraReady" }
   | { readonly type: "cameraRefused" }
   | { readonly type: "cameraUnavailable" }
+  /** It worked, then gave no more images: another app or a call took it. */
+  | { readonly type: "cameraStopped" }
   | { readonly type: "connected"; readonly distances: DistanceWords }
-  /** No message from the laptop for too long. */
+  /** No message, or no answer to the images, for too long. */
   | { readonly type: "silence" }
   | { readonly type: "closed"; readonly code: number };
+
+const BUSY = 4409;
 
 /** These close codes need a person: retrying alone would not help. Others are retried. */
 const FINAL_CLOSE_CODES: Readonly<Record<number, ErrorReason>> = {
   1011: "aiStopped",
   4401: "badToken",
-  4409: "busy",
+  [BUSY]: "busy",
 };
 
 /** Errors that a retry cannot fix. */
@@ -73,6 +77,9 @@ export function reduce(state: SessionState, event: SessionEvent): SessionState {
       return event.type === "closed" ? afterClose(state, event.code) : state;
     case "active":
       if (event.type === "silence") return paused(state);
+      if (event.type === "cameraStopped") {
+        return { kind: "error", hasToken, reason: "cameraStopped" };
+      }
       return event.type === "closed" ? afterClose(state, event.code) : state;
   }
 }
@@ -84,6 +91,10 @@ function startOrExplain(hasToken: boolean): SessionState {
 }
 
 function afterClose(state: SessionState, code: number): SessionState {
+  if (code === BUSY && state.kind === "reconnecting" && state.laptopFound) {
+    // After a cut, the laptop holds the old session of this phone for a few seconds.
+    return paused(state);
+  }
   const reason = FINAL_CLOSE_CODES[code];
   if (reason !== undefined) {
     return { kind: "error", hasToken: state.hasToken, reason };

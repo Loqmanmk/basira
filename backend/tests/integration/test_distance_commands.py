@@ -174,7 +174,8 @@ def test_analyze_without_a_phone_says_that_distances_are_not_calibrated(
     note, distances_m = analyze(tmp_path, monkeypatch)
 
     assert note == "UNCALIBRATED DISTANCES"
-    assert distances_m == pytest.approx([7.2] * 5)
+    # The depth model says 7.2 m, but somebody of this size in the image cannot be that far.
+    assert distances_m == pytest.approx([5.73] * 5, abs=0.01)
 
 
 def test_analyze_uses_the_correction_of_the_phone(

@@ -17,3 +17,6 @@ tracker:
 
 subtitles:
   duration_ms: 2000
+
+# `basira evaluate`: the dangers are marked by eye, about one image per second.
+mark_tolerance_ms: 500

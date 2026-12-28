@@ -5,10 +5,17 @@ import pytest
 from builders import detected
 from fakes import FakeDepthEstimator
 
-from basira.application.distance import BoxRegion, DistanceMeter, DistanceSmoother, MotionEstimate
+from basira.application.distance import (
+    BoxRegion,
+    DistanceMeter,
+    DistanceSmoother,
+    MotionEstimate,
+    PersonSizeLimit,
+)
 from basira.application.ports import DepthMap, Image
 from basira.domain.calibration import DistanceCorrection
-from basira.domain.detection import ObjectClass
+from basira.domain.detection import Detection, ObjectClass
+from basira.domain.geometry import BoundingBox
 
 REGION = BoxRegion(left=0.25, right=0.75, top=0.5, bottom=0.9)
 IMAGE = np.zeros((100, 100, 3), dtype=np.uint8)
@@ -185,3 +192,42 @@ class TestDistanceSmoother:
         target.update(99, 5.0, now_ms=10_000)
 
         assert target.remembered_objects == 1
+
+
+class TestPersonSizeLimit:
+    """45 degrees of view: a person of 1.9 m who fills the height of the image is at 2.3 m."""
+
+    LIMIT = PersonSizeLimit(max_height_m=1.9, vertical_view_deg=45)
+
+    @staticmethod
+    def seen(object_class: ObjectClass, height: float) -> Detection:
+        return Detection(object_class, BoundingBox(0.4, 0.0, 0.6, height), confidence=0.9)
+
+    def test_a_person_cannot_be_further_than_their_size_allows(self) -> None:
+        limited_m = self.LIMIT.apply(self.seen(ObjectClass.PERSON, 1.0), 6.0)
+
+        assert limited_m == pytest.approx(2.29, abs=0.01)
+
+    def test_half_the_size_is_twice_as_far(self) -> None:
+        limited_m = self.LIMIT.apply(self.seen(ObjectClass.PERSON, 0.5), 6.0)
+
+        assert limited_m == pytest.approx(4.59, abs=0.01)
+
+    def test_a_shorter_distance_is_kept(self) -> None:
+        """A child, or somebody half hidden, is closer than the limit."""
+        assert self.LIMIT.apply(self.seen(ObjectClass.PERSON, 0.5), 1.2) == 1.2
+
+    def test_other_objects_have_no_known_size(self) -> None:
+        assert self.LIMIT.apply(self.seen(ObjectClass.BUS, 1.0), 6.0) == 6.0
+
+    def test_the_meter_applies_it_after_the_correction(self) -> None:
+        meter = DistanceMeter(
+            FakeDepthEstimator(6.0),
+            region=REGION,
+            correction=DistanceCorrection(scale=2.0, offset_m=0.0),
+            person_limit=self.LIMIT,
+        )
+
+        [measured] = meter.measure(IMAGE, [self.seen(ObjectClass.PERSON, 1.0)])
+
+        assert measured.distance_m == pytest.approx(2.29, abs=0.01)

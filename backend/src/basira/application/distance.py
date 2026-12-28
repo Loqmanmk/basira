@@ -1,16 +1,17 @@
 """From a depth map to a steady distance and a closing speed for each object."""
 
+import math
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
-from itertools import combinations
 from statistics import median
 
 import numpy as np
 
 from basira.application.ports import DepthEstimator, DepthMap, Image
+from basira.application.trend import median_slope
 from basira.domain.calibration import DistanceCorrection
-from basira.domain.detection import Detection, MeasuredDetection
+from basira.domain.detection import Detection, MeasuredDetection, ObjectClass
 from basira.domain.geometry import BoundingBox
 
 _MS_PER_S = 1000
@@ -48,6 +49,25 @@ def _span(start: float, end: float, size: int) -> tuple[int, int]:
     return first, max(round(end * size), first + 1)
 
 
+@dataclass(frozen=True, slots=True)
+class PersonSizeLimit:
+    """The furthest a person can be, from their size in the image.
+
+    Somebody who fills the image cannot be 6 m away, whatever the depth model says. A child, or
+    somebody half hidden, is closer than this limit, so it never pushes anybody further.
+    """
+
+    max_height_m: float
+    vertical_view_deg: float
+
+    def apply(self, detection: Detection, distance_m: float) -> float:
+        if detection.object_class is not ObjectClass.PERSON:
+            return distance_m
+        height = detection.box.y_max - detection.box.y_min
+        view_height_at_1_m = 2 * math.tan(math.radians(self.vertical_view_deg) / 2)
+        return min(distance_m, self.max_height_m / (height * view_height_at_1_m))
+
+
 class DistanceMeter:
     def __init__(
         self,
@@ -55,10 +75,12 @@ class DistanceMeter:
         *,
         region: BoxRegion,
         correction: DistanceCorrection | None,
+        person_limit: PersonSizeLimit | None = None,
     ) -> None:
         self._estimator = estimator
         self._region = region
         self._correction = correction
+        self._person_limit = person_limit
 
     def measure(self, image: Image, detections: Sequence[Detection]) -> list[MeasuredDetection]:
         if not detections:
@@ -73,16 +95,18 @@ class DistanceMeter:
         self, depth: DepthMap, detections: Sequence[Detection]
     ) -> list[MeasuredDetection]:
         return [
-            MeasuredDetection(detection, self._distance_m(depth, detection.box))
+            MeasuredDetection(detection, self._distance_m(depth, detection))
             for detection in detections
         ]
 
-    def _distance_m(self, depth: DepthMap, box: BoundingBox) -> float | None:
+    def _distance_m(self, depth: DepthMap, detection: Detection) -> float | None:
         # The median ignores the few points that fall on the background.
-        distance_m = float(np.median(self._region.cut(depth, box)))
+        distance_m = float(np.median(self._region.cut(depth, detection.box)))
         if not np.isfinite(distance_m):
             return None
-        return self._correction.apply(distance_m) if self._correction else distance_m
+        if self._correction:
+            distance_m = self._correction.apply(distance_m)
+        return self._person_limit.apply(detection, distance_m) if self._person_limit else distance_m
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,11 +149,7 @@ class DistanceSmoother:
                 distance_m=median(distance for _, distance in measures), closing_speed_mps=None
             )
 
-        slope_m_per_ms = median(
-            (later_m - earlier_m) / (later_ms - earlier_ms)
-            for (earlier_ms, earlier_m), (later_ms, later_m) in combinations(measures, 2)
-            if later_ms > earlier_ms
-        )
+        slope_m_per_ms = median_slope(measures)
         now_m = median(
             distance + slope_m_per_ms * (now_ms - time_ms) for time_ms, distance in measures
         )

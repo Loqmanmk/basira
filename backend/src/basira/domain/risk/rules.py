@@ -44,6 +44,8 @@ class ApproachingVehicleRule:
     """A box this close to the left or right side is cut by the image, as a share of its width."""
     side_edge_max_width: float
     """A cut box wider than this share of the image is right in front, not entering from a side."""
+    min_growth_per_s: float
+    """What comes closer must grow in the image. If it does not, the distance is wrong."""
     time_to_contact_s: Threshold
 
     def assess(self, obj: TrackedObject, zone: Zone, held: RiskLevel) -> RiskLevel:
@@ -51,6 +53,8 @@ class ApproachingVehicleRule:
             return RiskLevel.IGNORE
         speed = obj.closing_speed_mps
         if speed is None or not self.min_closing_speed_mps <= speed <= self.max_closing_speed_mps:
+            return RiskLevel.IGNORE
+        if obj.growth_per_s is None or obj.growth_per_s < self.min_growth_per_s:
             return RiskLevel.IGNORE
         # A vehicle that enters the image from a side grows as more of it appears: its distance
         # seems to fall fast. A wide box is not entering: it is close in front, and must count.
@@ -64,6 +68,27 @@ class ApproachingVehicleRule:
             return RiskLevel.IGNORE
         is_urgent = self.time_to_contact_s.is_met(time_s, already_met=held >= RiskLevel.URGENT)
         return RiskLevel.URGENT if is_urgent else RiskLevel.IGNORE
+
+
+@dataclass(frozen=True, slots=True)
+class CrossingVehicleRule:
+    """A vehicle that cuts the path close in front. It passes, so its distance barely changes."""
+
+    min_sideways_per_s: float
+    """In image widths per second."""
+    distance_m: Threshold
+
+    def assess(self, obj: TrackedObject, zone: Zone, held: RiskLevel) -> RiskLevel:
+        speed = obj.sideways_per_s
+        if obj.object_class not in VEHICLES or speed is None or obj.distance_m is None:
+            return RiskLevel.IGNORE
+        # On a side, only the movement towards the center counts. A vehicle that has passed moves
+        # outwards, and so does a parked car when the person walks past it.
+        towards_path = {Zone.LEFT: speed, Zone.CENTER: abs(speed), Zone.RIGHT: -speed}[zone]
+        if towards_path < self.min_sideways_per_s:
+            return RiskLevel.IGNORE
+        is_close = self.distance_m.is_met(obj.distance_m, already_met=held >= RiskLevel.URGENT)
+        return RiskLevel.URGENT if is_close else RiskLevel.IGNORE
 
 
 @dataclass(frozen=True, slots=True)

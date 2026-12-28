@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 
 from basira.application.announcer import Announcer
+from basira.application.box_motion import BoxFollower
 from basira.application.distance import DistanceMeter, DistanceSmoother
 from basira.application.frame_result import AssessedObject, FrameResult
 from basira.application.ports import Image, ObjectDetector, ObjectTracker
@@ -31,6 +32,7 @@ class FrameProcessor:
         tracker: ObjectTracker,
         meter: DistanceMeter,
         smoother: DistanceSmoother,
+        box_follower: BoxFollower,
         announcer: Announcer,
         surroundings: Surroundings,
         timer: Callable[[], float] = time.perf_counter,
@@ -39,6 +41,7 @@ class FrameProcessor:
         self._tracker = tracker
         self._meter = meter
         self._smoother = smoother
+        self._box_follower = box_follower
         self._announcer = announcer
         self._surroundings = surroundings
         self._timer = timer
@@ -54,6 +57,9 @@ class FrameProcessor:
         objects = []
         for item, measure in zip(followed, measured, strict=True):
             motion = self._smoother.update(item.track_id, measure.distance_m, now_ms=captured_at_ms)
+            box_motion = self._box_follower.update(
+                item.track_id, item.detection.box, scene_x=item.scene_x, now_ms=captured_at_ms
+            )
             objects.append(
                 TrackedObject(
                     track_id=item.track_id,
@@ -61,6 +67,8 @@ class FrameProcessor:
                     box=item.detection.box,
                     distance_m=motion.distance_m,
                     closing_speed_mps=motion.closing_speed_mps,
+                    growth_per_s=box_motion.growth_per_s,
+                    sideways_per_s=box_motion.sideways_per_s,
                 )
             )
         decision = self._announcer.decide(objects, captured_at_ms=captured_at_ms)

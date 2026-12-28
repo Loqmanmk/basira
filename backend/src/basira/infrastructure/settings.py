@@ -7,7 +7,9 @@ from typing import Annotated, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from basira.application.score_alerts import ExpectedEvent
 from basira.domain.detection import ObjectClass
+from basira.domain.geometry import Zone
 
 # A Hugging Face address must contain a commit, because the files of a branch can change.
 _TRUSTED_URL = r"^https://(github\.com/|huggingface\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/)[^?#]+$"
@@ -44,6 +46,7 @@ class ApproachingVehicleSettings(_Settings):
     max_closing_speed_mps: float = Field(gt=0)
     side_edge_margin: float = Field(ge=0, lt=0.5)
     side_edge_max_width: float = Field(gt=0, le=1)
+    min_growth_per_s: float = Field(ge=0)
     time_to_contact_s: ThresholdSettings
 
     @model_validator(mode="after")
@@ -51,6 +54,11 @@ class ApproachingVehicleSettings(_Settings):
         if self.max_closing_speed_mps <= self.min_closing_speed_mps:
             raise ValueError("max_closing_speed_mps must be above min_closing_speed_mps")
         return self
+
+
+class CrossingVehicleSettings(_Settings):
+    min_sideways_per_s: float = Field(gt=0)
+    distance_m: ThresholdSettings
 
 
 class ObstacleSettings(_Settings):
@@ -84,6 +92,7 @@ class SurroundingsSettings(_Settings):
 class RiskSettings(_Settings):
     zones: ZoneSettings
     approaching_vehicle: ApproachingVehicleSettings
+    crossing_vehicle: CrossingVehicleSettings
     obstacle: ObstacleSettings
     person: ObstacleSettings
     landmark: LandmarkSettings
@@ -172,6 +181,18 @@ class SmoothingSettings(_Settings):
     min_span_for_speed_ms: int = Field(gt=0)
 
 
+class BoxMotionSettings(_Settings):
+    window_ms: int = Field(gt=0)
+    min_measures: int = Field(ge=2)
+    min_span_ms: int = Field(gt=0)
+    edge_margin: float = Field(ge=0, lt=0.5)
+
+
+class PersonSizeSettings(_Settings):
+    max_height_m: float = Field(gt=0)
+    vertical_view_deg: float = Field(gt=0, lt=180)
+
+
 class CalibrationSettings(_Settings):
     every_nth_image: int = Field(ge=1)
     min_measures_per_clip: int = Field(ge=1)
@@ -194,6 +215,8 @@ class DistanceGoalSettings(_Settings):
 class DistanceSettings(_Settings):
     region: RegionSettings
     smoothing: SmoothingSettings
+    box_motion: BoxMotionSettings
+    person_size: PersonSizeSettings
     calibration: CalibrationSettings
     live_setup: LiveSetupSettings
     goal: DistanceGoalSettings
@@ -222,8 +245,51 @@ class SubtitleSettings(_Settings):
     duration_ms: int = Field(gt=0)
 
 
+class EventSettings(_Settings):
+    """One danger marked by a person in a video."""
+
+    start_s: float = Field(ge=0)
+    end_s: float = Field(gt=0)
+    objects: list[ObjectClass] = Field(min_length=1)
+    zones: list[Zone] = Field(min_length=1)
+    required: bool
+    urgent: bool
+    note: str
+
+    @model_validator(mode="after")
+    def _ends_after_its_start(self) -> Self:
+        if self.end_s <= self.start_s:
+            raise ValueError("an event must end after its start")
+        return self
+
+    def to_event(self) -> ExpectedEvent:
+        return ExpectedEvent(
+            start_ms=round(self.start_s * 1000),
+            end_ms=round(self.end_s * 1000),
+            objects=frozenset(self.objects),
+            zones=frozenset(self.zones),
+            required=self.required,
+            urgent=self.urgent,
+            note=self.note,
+        )
+
+
+class MarkedClipSettings(_Settings):
+    source: str
+    events: list[EventSettings]
+
+
+class MarksSettings(_Settings):
+    """The dangers of several videos. The name of a clip is its file name, without `.mp4`."""
+
+    clips: dict[Annotated[str, Field(pattern=r"^[a-z0-9-]+$")], MarkedClipSettings] = Field(
+        min_length=1
+    )
+
+
 class PipelineSettings(_Settings):
     images_per_second: float = Field(gt=0)
+    mark_tolerance_ms: int = Field(ge=0)
     tracker: TrackerSettings
     subtitles: SubtitleSettings
 
@@ -249,6 +315,10 @@ class ServerSettings(_Settings):
 
 def load_server_settings(path: Path) -> ServerSettings:
     return ServerSettings.model_validate(_read_yaml(path))
+
+
+def load_marks(path: Path) -> MarksSettings:
+    return MarksSettings.model_validate(_read_yaml(path))
 
 
 def load_pipeline_settings(path: Path) -> PipelineSettings:

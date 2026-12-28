@@ -65,6 +65,14 @@ def test_two_objects_have_two_numbers(build_tracker: Callable[[], ObjectTracker]
     assert len(set.union(*seen)) == 2
 
 
+def test_a_still_camera_has_a_still_scene(build_tracker: Callable[[], ObjectTracker]) -> None:
+    tracker = build_tracker()
+
+    seen = [tracker.update(STILL, [car(0.1)])[0].scene_x for _ in range(5)]
+
+    assert seen == [0.0] * 5
+
+
 def test_nothing_seen_gives_nothing(build_tracker: Callable[[], ObjectTracker]) -> None:
     tracker = build_tracker()
     tracker.update(STILL, [car(0.1)])

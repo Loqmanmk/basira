@@ -3,7 +3,13 @@
 from pathlib import Path
 
 from basira.application.announcer import Announcer
-from basira.application.distance import BoxRegion, DistanceMeter, DistanceSmoother
+from basira.application.box_motion import BoxFollower
+from basira.application.distance import (
+    BoxRegion,
+    DistanceMeter,
+    DistanceSmoother,
+    PersonSizeLimit,
+)
 from basira.application.errors import UserError
 from basira.application.measure_clip import ClipMeasurer
 from basira.application.ports import Clock, DepthEstimator, ObjectDetector, ObjectTracker
@@ -15,6 +21,7 @@ from basira.domain.geometry import Zone, ZoneLimits
 from basira.domain.risk.engine import RiskEngine
 from basira.domain.risk.rules import (
     ApproachingVehicleRule,
+    CrossingVehicleRule,
     InformationRule,
     ObstacleRule,
     RiskRule,
@@ -102,7 +109,10 @@ def build_depth_estimator(
 
 
 def build_distance_meter(
-    settings: DistanceSettings, estimator: DepthEstimator, correction: DistanceCorrection | None
+    settings: DistanceSettings,
+    estimator: DepthEstimator,
+    correction: DistanceCorrection | None,
+    person_limit: PersonSizeLimit | None = None,
 ) -> DistanceMeter:
     region = settings.region
     return DistanceMeter(
@@ -111,6 +121,7 @@ def build_distance_meter(
             left=region.left, right=region.right, top=region.top, bottom=region.bottom
         ),
         correction=correction,
+        person_limit=person_limit,
     )
 
 
@@ -135,15 +146,25 @@ def build_frame_processor(
     clock: Clock,
 ) -> FrameProcessor:
     """Build the chain of one session. The two models can be shared between sessions."""
-    smoothing = distance.smoothing
+    smoothing, box_motion = distance.smoothing, distance.box_motion
+    person_limit = PersonSizeLimit(
+        max_height_m=distance.person_size.max_height_m,
+        vertical_view_deg=distance.person_size.vertical_view_deg,
+    )
     return FrameProcessor(
         detector=detector,
         tracker=tracker,
-        meter=build_distance_meter(distance, estimator, correction),
+        meter=build_distance_meter(distance, estimator, correction, person_limit),
         smoother=DistanceSmoother(
             window_ms=smoothing.window_ms,
             min_measures_for_speed=smoothing.min_measures_for_speed,
             min_span_for_speed_ms=smoothing.min_span_for_speed_ms,
+        ),
+        box_follower=BoxFollower(
+            window_ms=box_motion.window_ms,
+            min_measures=box_motion.min_measures,
+            min_span_ms=box_motion.min_span_ms,
+            edge_margin=box_motion.edge_margin,
         ),
         announcer=build_announcer(risk, clock),
         surroundings=Surroundings(
@@ -185,7 +206,12 @@ def _build_rules(settings: RiskSettings) -> list[RiskRule]:
             max_closing_speed_mps=settings.approaching_vehicle.max_closing_speed_mps,
             side_edge_margin=settings.approaching_vehicle.side_edge_margin,
             side_edge_max_width=settings.approaching_vehicle.side_edge_max_width,
+            min_growth_per_s=settings.approaching_vehicle.min_growth_per_s,
             time_to_contact_s=_threshold(settings.approaching_vehicle.time_to_contact_s),
+        ),
+        CrossingVehicleRule(
+            min_sideways_per_s=settings.crossing_vehicle.min_sideways_per_s,
+            distance_m=_threshold(settings.crossing_vehicle.distance_m),
         ),
         ObstacleRule(
             object_classes=VEHICLES | {ObjectClass.STAIRS, ObjectClass.POLE},

@@ -1,5 +1,6 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { BrowserCamera } from "../src/features/camera/camera";
 import { loadSettings, saveSettings, DEFAULT_SETTINGS } from "../src/features/settings/settings";
 import { readPairingCode, rememberCode, socketAddress } from "../src/services/pairing";
 import { openConnection } from "../src/services/socket";
@@ -150,6 +151,53 @@ describe("the connection to the laptop", () => {
 
     expect(onClosed).not.toHaveBeenCalled();
   });
+});
+
+describe("the camera", () => {
+  function phoneCamera() {
+    const track = { readyState: "live", muted: false, stop: vi.fn() };
+    const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
+    vi.stubGlobal("navigator", {
+      mediaDevices: { getUserMedia: () => Promise.resolve(stream) },
+    });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(960);
+    vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(540);
+    const context = {
+      drawImage: vi.fn(),
+      getImageData: () => ({ data: new Uint8ClampedArray([1, 2, 3, 255]) }),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => {
+      done({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(3)) } as Blob);
+    });
+    return track;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  test("a live camera gives images", async () => {
+    phoneCamera();
+    const camera = new BrowserCamera();
+
+    expect(await camera.start()).toBe("ok");
+    expect(await camera.capture()).not.toBeNull();
+  });
+
+  test.each([{ readyState: "ended" }, { muted: true }])(
+    "a camera stopped by the phone (%o) gives nothing, never its last image again",
+    async (change) => {
+      const track = phoneCamera();
+      const camera = new BrowserCamera();
+      await camera.start();
+      Object.assign(track, change);
+
+      expect(await camera.capture()).toBeNull();
+    },
+  );
 });
 
 describe("settings", () => {

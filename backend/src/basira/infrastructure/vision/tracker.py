@@ -2,8 +2,10 @@
 
 from collections.abc import Sequence
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 from basira.application.ports import Image
 from basira.domain.detection import Detection, TrackedDetection
@@ -15,6 +17,25 @@ from ultralytics.trackers.bot_sort import BOTSORT
 from ultralytics.trackers.utils.gmc import GMC
 
 _MOTION_METHOD = "sparseOptFlow"
+
+
+class _CameraMotion(GMC):
+    """Also adds up how far the scene has moved sideways, for the rules that look at movement."""
+
+    def __init__(self, downscale: int) -> None:
+        super().__init__(method=_MOTION_METHOD, downscale=downscale)
+        self.scene_x = 0.0
+        """As a share of the image width, at the center of the image."""
+
+    def apply(
+        self, raw_frame: Image, detections: NDArray[Any] | list[Any] | None = None
+    ) -> NDArray[np.float64]:
+        warp: NDArray[np.float64] = super().apply(raw_frame, detections)
+        height, width = raw_frame.shape[:2]
+        center_x, center_y = width / 2, height / 2
+        moved_px = warp[0, 0] * center_x + warp[0, 1] * center_y + warp[0, 2] - center_x
+        self.scene_x += float(moved_px) / width
+        return warp
 
 
 class BotSortTracker:
@@ -53,13 +74,15 @@ class BotSortTracker:
         )
         self._motion_width_px = motion_compensation_width_px
         self._image_width_px: int | None = None
+        self._camera = _CameraMotion(downscale=1)
 
     def update(self, image: Image, detections: Sequence[Detection]) -> list[TrackedDetection]:
         height, width = image.shape[:2]
         if width != self._image_width_px:
             # The movement is measured on a copy about this wide: enough, and about 10 ms.
             downscale = max(1, round(width / self._motion_width_px))
-            self._tracker.gmc = GMC(method=_MOTION_METHOD, downscale=downscale)
+            self._camera = _CameraMotion(downscale)
+            self._tracker.gmc = self._camera
             self._image_width_px = width
 
         rows = [
@@ -81,7 +104,11 @@ class BotSortTracker:
         # `update` returns a new object only at its second sighting. Reading the tracks gives it at
         # the first one, and the risk engine decides how many sightings it needs.
         return [
-            TrackedDetection(track_id=int(track.track_id), detection=detections[int(track.idx)])
+            TrackedDetection(
+                track_id=int(track.track_id),
+                detection=detections[int(track.idx)],
+                scene_x=self._camera.scene_x,
+            )
             for track in self._tracker.tracked_stracks
             if track.frame_id == self._tracker.frame_id
         ]
