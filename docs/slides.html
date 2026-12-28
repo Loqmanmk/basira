@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basira: slides</title>
+<style>
+  /* Same colours as the phone app. One file, no network: it works offline on the day. */
+  :root { --night: #121738; --moon: #f7f3ff; --saffron: #ffc145; --mist: #b9bee6; --coral: #ff9b85; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--night); color: var(--moon); }
+  body { font-family: "Atkinson Hyperlegible Next", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  section { display: none; height: 100vh; padding: 7vh 8vw 10vh; flex-direction: column; justify-content: center; gap: 4vh; }
+  section.on { display: flex; }
+  h1 { font-size: 9vw; line-height: 1; }
+  h2 { font-size: 4vw; line-height: 1.15; max-width: 22ch; }
+  p, li, td, th { font-size: 2.1vw; line-height: 1.45; }
+  p { max-width: 44ch; }
+  ul, ol { padding-left: 2.6vw; display: grid; gap: 1.6vh; max-width: 72vw; }
+  .soft { color: var(--mist); }
+  .said { font-size: 5.4vw; line-height: 1.15; color: var(--saffron); max-width: 20ch; }
+  table { border-collapse: collapse; width: 100%; max-width: 72vw; }
+  th, td { text-align: left; padding: 1.5vh 2vw 1.5vh 0; border-bottom: 1px solid #3a4175; }
+  th { color: var(--mist); font-weight: 400; }
+  td b { color: var(--saffron); }
+  .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.4vw; }
+  .steps div { border-top: 6px solid var(--saffron); padding-top: 2vh; font-size: 1.9vw; line-height: 1.35; }
+  .steps b { display: block; font-size: 2.4vw; margin-bottom: 1vh; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 5vw; }
+  .two svg { width: 100%; height: auto; }
+  footer { position: fixed; right: 3vw; bottom: 3vh; font-size: 1.3vw; color: var(--mist); }
+  @media print {
+    @page { size: 13.333in 7.5in; margin: 0; }
+    body { overflow: visible; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    section { display: flex; height: 7.5in; break-after: page; background: var(--night); }
+    footer { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<section>
+  <h1>Basira</h1>
+  <p>A phone that watches the street for someone who cannot see it, and speaks only when it matters.</p>
+  <p class="soft">Loqmanmk, December 2026. A prototype: it does not replace a white cane.</p>
+</section>
+
+<section>
+  <h2>A cane finds the step. It does not find the car.</h2>
+  <p>Someone who cannot see already uses their ears to hear the traffic. An app that talks all the time takes this away.</p>
+  <p>So the question is not "what is there?" but <strong>"what must be said now?"</strong></p>
+</section>
+
+<section>
+  <p class="soft">What the person hears</p>
+  <p class="said">“Stop. Voiture devant.”</p>
+  <p>One phrase, one vibration. Then silence, so the street can be heard.</p>
+</section>
+
+<section>
+  <h2>From one image to one phrase, or none</h2>
+  <div class="steps">
+    <div><b>Detect</b>People and vehicles, with YOLO26</div>
+    <div><b>Track</b>One car keeps one number, even when the phone sways</div>
+    <div><b>Measure</b>Distance from a single image</div>
+    <div><b>Judge</b>Simple rules, each one tested</div>
+    <div><b>Speak</b>The phone says one alert</div>
+  </div>
+  <p class="soft">The laptop computes. The images stay on the local network, encrypted, and are never saved.</p>
+</section>
+
+<section>
+  <h2>First honest test: 4 dangers of 18</h2>
+  <p>Five street videos, marked by eye before Basira saw them. It also said "Stop" 13 times for nothing.</p>
+  <p>It missed a man walking just ahead, and shouted about cars far away.</p>
+</section>
+
+<section>
+  <h2>What comes closer must grow</h2>
+  <div class="two">
+    <svg viewBox="0 0 400 220" role="img" aria-label="False alarm: the measured distance falls from 12 to 7 metres but the car keeps the same size">
+      <rect x="70" y="80" width="70" height="46" rx="8" fill="none" stroke="#ff9b85" stroke-width="5"/>
+      <rect x="260" y="80" width="70" height="46" rx="8" fill="none" stroke="#ff9b85" stroke-width="5"/>
+      <text x="105" y="160" fill="#f7f3ff" font-size="22" text-anchor="middle">12 m</text>
+      <text x="295" y="160" fill="#f7f3ff" font-size="22" text-anchor="middle">7 m</text>
+      <text x="200" y="205" fill="#ff9b85" font-size="22" text-anchor="middle">same size: wrong measure</text>
+    </svg>
+    <svg viewBox="0 0 400 220" role="img" aria-label="Real danger: the measured distance falls from 12 to 7 metres and the car becomes larger">
+      <rect x="70" y="80" width="70" height="46" rx="8" fill="none" stroke="#ffc145" stroke-width="5"/>
+      <rect x="235" y="45" width="120" height="80" rx="10" fill="none" stroke="#ffc145" stroke-width="5"/>
+      <text x="105" y="160" fill="#f7f3ff" font-size="22" text-anchor="middle">12 m</text>
+      <text x="295" y="160" fill="#f7f3ff" font-size="22" text-anchor="middle">7 m</text>
+      <text x="200" y="205" fill="#ffc145" font-size="22" text-anchor="middle">larger: a real approach</text>
+    </svg>
+  </div>
+  <p>The distance model trembles. The size of the box does not lie in the same way.</p>
+</section>
+
+<section>
+  <h2>After the fixes, on the same videos</h2>
+  <table>
+    <tr><th></th><th>First try</th><th>After</th></tr>
+    <tr><td>Dangers announced</td><td>4 of 18</td><td><b>9 of 18</b></td></tr>
+    <tr><td>False "Stop" per minute</td><td>7.2</td><td><b>1.1</b></td></tr>
+  </table>
+  <p class="soft">Not a proof: the rules were tuned on these videos. New videos must confirm it.</p>
+</section>
+
+<section>
+  <h2>For someone who cannot see, silence is the worst bug</h2>
+  <ul>
+    <li>Connection lost: said after 1.5 seconds</li>
+    <li>AI stuck: said after 3 seconds</li>
+    <li>Camera stopped, covered or too dark: said</li>
+    <li>Never "the way is free", because Basira can miss things</li>
+  </ul>
+</section>
+
+<section>
+  <h2>What it cannot do</h2>
+  <ul>
+    <li>It missed half of the dangers in this test</li>
+    <li>It does not see stairs, poles, holes or crosswalks</li>
+    <li>It has not been tested on real streets yet</li>
+    <li>The distance error with the real phone is not measured yet</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Next</h2>
+  <ol>
+    <li>Correct the distances with a tape measure</li>
+    <li>Film 10 street clips, mark the dangers first, then measure</li>
+    <li>Interview visually impaired people, seated and safe</li>
+  </ol>
+  <p class="soft">github.com/Loqmanmk/basira</p>
+</section>
+
+<footer></footer>
+<script>
+  const slides = [...document.querySelectorAll("section")];
+  let current = Math.min(slides.length, Math.max(1, Number(location.hash.slice(1)) || 1)) - 1;
+  function show(index) {
+    current = Math.min(slides.length - 1, Math.max(0, index));
+    slides.forEach((slide, i) => slide.classList.toggle("on", i === current));
+    document.querySelector("footer").textContent = `${current + 1} / ${slides.length}`;
+    history.replaceState(null, "", `#${current + 1}`);
+  }
+  addEventListener("keydown", (event) => {
+    if (["ArrowRight", "PageDown", " ", "Enter"].includes(event.key)) show(current + 1);
+    if (["ArrowLeft", "PageUp", "Backspace"].includes(event.key)) show(current - 1);
+  });
+  addEventListener("click", () => show(current + 1));
+  show(current);
+</script>
+</body>
+</html>

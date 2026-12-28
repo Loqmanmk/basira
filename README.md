@@ -1,14 +1,60 @@
 # Basira
 
-Basira ("insight" in Arabic) is a prototype walking assistant for visually impaired people. A phone films the street, a laptop runs the AI, and the phone speaks only the most important danger.
+**A phone that watches the street for someone who cannot see it, and speaks only when it matters.**
 
-> **This is a prototype.** It does not replace a white cane, a guide dog or a sighted guide.
+Basira ("insight" in Arabic) is a prototype walking assistant for visually impaired people. The phone films, a laptop finds the dangers with AI, and the phone says the most important one: *"Stop. Voiture devant."*
 
-## Status
+> **This is a prototype.** It does not replace a white cane, a guide dog or a sighted guide. It misses dangers, and **it has not been tested on real streets yet**.
 
-Phase 8: the live prototype. A phone films, the laptop finds people, vehicles and stop signs, follows them, estimates how far they are, and the phone says only the most important danger. **It has not been checked on our own street videos yet, and the real distance error is not measured**, so the phone does not say distances until it is calibrated. Before that, the camera seems to place people too far, so alerts come late: see [docs/evaluation.md](docs/evaluation.md). The tools to train our own model of crosswalks, stairs and poles are ready, but no model is trained: see [training/README.md](training/README.md). The phases are in [docs/PLAN.md](docs/PLAN.md), and the measures in [docs/evaluation.md](docs/evaluation.md).
+## Results
 
-The alert thresholds are in [backend/config/risk.yaml](backend/config/risk.yaml). They are starting values, not measured yet.
+Measured, with their limits. The full story, failures included, is in [docs/evaluation.md](docs/evaluation.md).
+
+| What | Result | Goal |
+|---|---|---|
+| Dangers announced, 5 stock videos, first try | 4 of 18 | |
+| The same videos, after the fixes they inspired | **9 of 18** | 90% of urgent dangers |
+| False "Stop" alerts per minute, first try, then after | 7.2, then **1.1** | under 1 |
+| Live speed, plugged in, simulated phone | 8.8 to 11.6 images per second | 10 |
+| 15 minutes without a stop, simulated phone | no error, no growing delay | same |
+| Lost connection said by the phone | after 1.5 s (automatic tests) | under 2 s |
+| Distance error with a real phone | **not measured yet** | under 25% |
+
+The second line is not proof: the rules were improved after seeing these videos. Only new videos can prove it.
+
+## What it does
+
+- **Finds** people, bicycles, cars, motorbikes, buses, trucks and stop signs.
+- **Decides** what deserves words: a vehicle that comes closer, one that crosses close in front, somebody in the way.
+- **Speaks** one short phrase in French, and vibrates for an urgent danger.
+- **Answers** one touch with what is around.
+- **Never fails silently:** a lost connection, a stuck AI, a stopped camera, a covered lens or the dark are all said.
+- **Never says that the way is free.**
+
+**It does not see stairs, poles, holes or crosswalks.** A ready-made model was tried for them and was not reliable enough. The tools to train our own are in [training](training/README.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph Phone
+        C[Camera] --> S[Session]
+        S --> V[Voice, sound, vibration]
+    end
+    subgraph Laptop
+        D[Detect<br/>YOLO26] --> T[Track<br/>BoT-SORT]
+        D --> M[Distance<br/>Depth Anything V2]
+        T --> R[Risk rules]
+        M --> R
+        R --> A[One alert, or silence]
+    end
+    S -- "one image at a time, encrypted" --> D
+    A -- "codes and values" --> S
+```
+
+The rules are pure Python and know nothing about the AI models, so each part can be tested, or replaced, alone. The images stay in memory and on the local network: no cloud, no recording.
+
+More: [report](docs/report.md), [slides](docs/slides.html), [experience design](docs/ux.md), [threat model](docs/threat-model.md), [plan](docs/PLAN.md).
 
 ## Requirements
 
@@ -23,48 +69,29 @@ The alert thresholds are in [backend/config/risk.yaml](backend/config/risk.yaml)
 cd backend
 uv sync
 uv run pre-commit install
-
-cd ../frontend
-npm ci
-npm run dev
-```
-
-## Analyse a recorded video
-
-Download the models once, about 125 MB. Measure speed on mains power: on battery, the GPU of a laptop can be twice as slow. Each file is checked against its official SHA-256:
-
-```bash
+cd ..
+npm --prefix frontend ci
+npm --prefix frontend run build
 uv run --project backend python scripts/download_models.py
 ```
 
-Then, with your own video:
+The last command downloads the models once, about 125 MB. Each file is checked against its official SHA-256.
+
+## Use it with a phone
 
 ```bash
-uv run --project backend basira analyze recordings/street.mp4 --output recordings/street-result.mp4
+uv run --project backend basira serve --wifi --demo
 ```
 
-Without an NVIDIA GPU, add `--profile cpu`. To compare models, add `--model yolo26n` or `--model yolo26s`.
+**First follow [docs/phone-setup.md](docs/phone-setup.md)**, which sets up HTTPS. The phone scans a code once, then opens Basira from its icon.
 
-The video is read at 10 images per second, the speed expected from the live app, and the result has 10 images per second too. The terminal lists every alert with its time, so you can compare it with what you see.
-
-Without a correction for your phone, the video says `UNCALIBRATED DISTANCES` and the phrases give no distance. The next section explains how to make one, then add `--phone my-phone`.
-
-The result is a copy of your video, so it is as private as the original. Git ignores the `recordings` folder.
-
-## Start the live server
-
-Build the phone app once, then start the server. The laptop serves the app itself.
-
-```bash
-npm --prefix frontend run build
-uv run --project backend basira serve
-```
-
-Without `--wifi` or `--hotspot`, only this laptop can connect. `--hotspot` uses the laptop's own Wi-Fi, for a place without yours. **To connect a phone, follow [docs/phone-setup.md](docs/phone-setup.md)**, which sets up HTTPS. The phone scans a code once, then opens Basira from its icon. `--demo` opens a window on the laptop with what the AI sees and what the phone says; nothing is saved. The app's screens, voice and gestures are described in [docs/ux.md](docs/ux.md). The protections are in [docs/threat-model.md](docs/threat-model.md).
+- `--wifi` uses the Wi-Fi of the house, `--hotspot` the laptop's own Wi-Fi, for outside. Without them, only this laptop can connect.
+- `--demo` opens a window on the laptop with what the AI sees and what the phone says. Nothing is saved.
+- Keep the laptop plugged in: on battery, the AI can be twice as slow.
 
 ## Correct the distances for a phone
 
-**The quick way, live, about 10 minutes.** You need a tape measure and a second person, in a quiet place away from traffic. Close the running server first, then:
+Before this, the phone says no distance. You need a tape measure, a second person, about 10 minutes, and a quiet place away from traffic. Close the running server first, then:
 
 ```bash
 uv run --project backend basira setup-distance --phone my-phone
@@ -72,9 +99,10 @@ uv run --project backend basira setup-distance --phone my-phone
 
 Put the phone upright at chest height, and do not move it. The laptop asks for the person at 1, 2, 3 and 5 m, then at 1.5, 2.5 and 4 m to check the result. The next starts use it alone, as long as only one phone is measured.
 
-**With recorded clips,** if you prefer to measure later:
+<details>
+<summary>With recorded clips, to measure later</summary>
 
-You need a tape measure, a helper who agrees to be filmed, and a quiet place away from traffic. Film in the same mode as your walking videos, in landscape, without zoom, with the helper in the center.
+Film in the same mode as your walking videos, in landscape, without zoom, with a helper who agrees to be filmed in the center.
 
 1. Film 3 seconds at 1, 2, 3, 5 and 8 m. Name each clip by its distance, like `2m.mp4`, and put them in `recordings/calibration`.
 2. In **another place**, film at 1, 1.5, 2.5, 4 and 5 m for `recordings/check`. Never move a clip between the two folders: the error would look too small.
@@ -85,6 +113,28 @@ uv run --project backend basira check-distance recordings/check --phone my-phone
 ```
 
 The first command saves two numbers in `backend/config/phones/my-phone.yaml`. The second one shows the error before and after the correction.
+
+</details>
+
+## Analyse a recorded video
+
+```bash
+uv run --project backend basira analyze recordings/street.mp4 --output recordings/street-result.mp4
+```
+
+The result is a copy of the video with boxes and subtitles, and the terminal lists every alert. Add `--phone my-phone` for corrected distances, or `--profile cpu` without an NVIDIA GPU. The copy is as private as the original: Git ignores the `recordings` folder.
+
+## Measure what it catches and misses
+
+1. Film a street, and put the clip in `recordings/street`.
+2. **Before running Basira on it,** write when each danger appears, like in [evaluation/stock-videos.yaml](evaluation/stock-videos.yaml).
+3. Compare:
+
+```bash
+uv run --project backend basira evaluate evaluation/my-videos.yaml --videos recordings/street
+```
+
+It lists the dangers caught and missed, and the false urgent alerts.
 
 ## Run the checks
 
@@ -108,7 +158,7 @@ CI runs the same checks, plus dependency audits and a secret scan. It needs no G
 
 ## Privacy
 
-Camera frames are to stay in memory. Recording will be an explicit, visible option.
+Camera images stay in memory, on your own laptop and phone. Nothing is recorded, sent to a cloud, or used to recognise anybody.
 
 ## Licence
 

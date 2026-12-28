@@ -243,3 +243,68 @@ Date: 2026-12-23. After the first test with the real phone, the alerts were too 
 **What it means:** before the correction of the phone, somebody at 1 m may be judged at 1.4 to 1.8 m, so alerts come late. `basira setup-distance` measures this for the real phone. Its result is not known yet.
 
 **A bug found on the way:** when the laptop answered very fast, as with nothing in view, the phone could send more than 15 images per second, and the server closed the connection as a flood. The phone now sends at most 10 per second. This was reproduced with a simulated phone and in a test, not seen on the real phone.
+
+## Dangers caught and missed: the first blind test
+
+Date: 2026-12-28. Five free videos from Pexels that Basira had never seen, 109 seconds in total: a pavement in daylight, a busy street at night, a crossing at dusk filmed from a motorbike, outdoor steps, and a crowd. The distances are **not corrected**, because these are not our phone.
+
+**How it was marked:** one image per second, by eye, **before** Basira ran. 18 moments are "required": a walking person should hear something. In 14 of them, "Stop" is justified. The list is in [evaluation/stock-videos.yaml](../evaluation/stock-videos.yaml) and was not changed after the results. It was made by the AI assistant that wrote the code, not by the author or a visually impaired person.
+
+**How it is counted** (`basira evaluate`): an alert is correct when it names the right object, on the right side, at most 0.5 s outside the marked time. An urgent alert that matches no urgent moment is a false one, even if the object is really there. A danger counts as caught at any level, so a calm "Personne devant" counts where "Stop" was justified.
+
+| | First try, blind | After the changes below, **not blind** |
+|---|---|---|
+| Dangers caught | 4 of 18 | **9 of 18** |
+| Of which urgent moments | 4 of 14 | **9 of 14** |
+| False urgent alerts | 13 (7.2 per minute) | **2 (1.1 per minute)** |
+| Alerts that match nothing | 11 | 2 |
+| Mean delay after the mark | 1.3 s | 1.1 s |
+
+**The right column proves only that the causes were understood.** The rules were changed after seeing these videos. A real proof needs new clips.
+
+### Causes and changes
+
+1. **A distance that falls while the car keeps its size.** In `night-street`, a car went from 12.6 m to 7.0 m in 0.5 s without getting wider. The approaching rule now also needs the box to grow by 20% per second. The trials at 0%, 10% and 20% gave 7, 4 and 2 false urgent alerts, with the same 9 dangers caught.
+2. **People measured too far.** For people seen from head to feet, the measured distance was typically 1.3 to 2.3 times what their size implies, depending on the video. Somebody who fills two thirds of the image was "at 5.9 m". The distance is now never more than the one of a person of 1.9 m with the same size in the image. The angle of view, 45 degrees, is supposed, not measured.
+3. **No rule for a vehicle that crosses.** Added: a vehicle under 5 m that moves sideways, towards the path, by 30% of the image width per second, after removing the movement of the camera.
+
+**The crossing rule on the older videos:** `busy-square` has 6 urgent alerts, as before, but not the same ones: 5 are now cars that pass close in front, the first at 2.3 s, while the car arrives. In `motorbikes` there are 2 (1 before), and in `urban-street` 4 (4 before). The 9 that come from close vehicles were checked by eye on still images: all show a vehicle passing close in front. The far alert of `busy-square` at 23.4 s was not checked.
+
+### What is still missed
+
+- **Stairs and crosswalks:** 3 of the 9 misses. The detector does not know them.
+- **People close by, 4 misses:** a man and a woman passing in `night-street`, a group in `crowd`, and the delivery rider in `dusk-crosswalk`. When somebody else was announced just before, the second person is often not.
+- **Vehicles, 2 misses:** a loaded motorbike and a van at night, and a truck that turns across the path in `day-pavement`. **This truck was caught in the first try, and no longer is:** its distance fell without the truck growing enough.
+
+## A ready-made model for stairs, poles and crosswalks: not used
+
+Date: 2026-12-28. `yoloe-26s-seg-pf` from Ultralytics knows 4,585 names without training. Tried on one image per second of the same five videos, at 640 pixels with a threshold of 0.1, then on 15 images at 640 and 1280 pixels with a threshold of 0.05. It takes 35 to 40 ms more per image.
+
+| What | Result |
+|---|---|
+| Stairs in `steps` (10 images) | never found: it says "box girder bridge" or "fortification" |
+| Crosswalk in `dusk-crosswalk` (10 images) | never found |
+| Crosswalk in `day-pavement` (28 images) | 6 images, with a best confidence of 0.33. One other image gave 0.63 |
+| Poles | mostly street lights and telegraph poles far away, best 0.65 |
+
+**Decision:** it stays out of Basira. It misses what matters, and a false "Passage piéton" is worse than silence. Our own model, trained on our own photos, remains the plan ([training/README.md](../training/README.md)).
+
+## Speed with the new rules
+
+Date: 2026-12-28, plugged in, GPU limit 60 W, `scripts/benchmark.py` with `busy-square`, 30 s per run, on the same laptop. The previous version was measured between two runs of the new one.
+
+| | New, run 1 | Previous version | New, run 2 |
+|---|---|---|---|
+| Images per second | 8.8 | 7.8 | 9.5 |
+| Round trip, median | 113 ms | 125 ms | 105 ms |
+| Step "risk", mean | 1.5 ms | 0.8 ms | 1.4 ms |
+
+**The new rules cost under 1 ms. But the laptop was slower than on 2026-12-23** (10.5 to 11.6 images per second), with both versions, and the cause is not known. The goal of 10 per second was not reached that day.
+
+## Silent failures found by the review
+
+Date: 2026-12-28. Reproduced with a simulated laptop and camera, then fixed. **Not checked on the real phone.**
+
+- **A stuck AI:** the laptop kept sending "I am here", so the phone stayed "active" and said "Rien de détecté". It now pauses after 3 s without an answer to its images. The laptop also runs its models once before the phone connects, because the first image of a cold model took 3.7 s.
+- **A camera taken by another app or a call:** the video element keeps its last image, which could be sent again and again. The phone now checks that the camera is live, and says "La caméra s'est arrêtée".
+- **A short Wi-Fi cut:** the laptop keeps the old session for up to 10 s and answered "busy", which stopped the phone until a touch. The phone now tries again by itself.

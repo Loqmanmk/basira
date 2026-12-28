@@ -1,6 +1,6 @@
 # Basira: experience design of the phone app
 
-Status: **version 2, waiting for the author's approval** (phase 7, step 1). Nothing here is built yet. The screens are drawn in `docs/ux-screens.html`.
+Status: **version 2, built** in phase 7, then changed after the first test on the phone. The screens are drawn in `docs/ux-screens.html`.
 
 The person who uses Basira does not see the screen. Every rule below comes from that fact. The screen exists for a sighted helper and for the demo.
 
@@ -54,7 +54,7 @@ idle ──tap──▶ requesting camera ──▶ connecting ──▶ active 
 
 A state machine allows only these moves. For example, alerts can never be spoken while the session is not active.
 
-**Watchdog:** in the active state, if no message arrives from the laptop for **1.5 seconds**, the phone moves to "reconnecting" at once. It then tries again every 2 seconds. When the laptop answers again, it says "Assistance active."
+**Watchdog:** in the active state, if no message arrives from the laptop for **1.5 seconds**, the phone moves to "reconnecting" at once. The same happens after **3 seconds** without an answer to its images, even if the laptop still says that it is there. It then tries again every 2 seconds. When the laptop answers again, it says "Assistance active."
 
 ## 4. Errors: one sentence, one action
 
@@ -65,6 +65,7 @@ A state machine allows only these moves. For example, alerts can never be spoken
 | Wrong or old code | "Code refusé. Scannez le nouveau code affiché sur l'ordinateur." | — |
 | Another phone is connected | "L'assistance est déjà utilisée par un autre téléphone." | try again |
 | The AI stopped on the laptop | "L'analyse s'est arrêtée sur l'ordinateur. Assistance en pause." | try again |
+| Another app or a call took the camera | "La caméra s'est arrêtée. Assistance en pause. Touchez l'écran pour réessayer." | try again |
 | No camera, or browser too old | "Ce téléphone ne peut pas utiliser Basira." | — |
 
 ## 5. The voice

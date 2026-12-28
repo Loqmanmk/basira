@@ -113,7 +113,7 @@ For each tracked object:
 
 | Level | Example | Phone behaviour |
 |---|---|---|
-| Urgent | Vehicle approaching faster than 2 m/s with under 3 s to contact, or an obstacle or person in the centre under 1.5 m | Interrupts speech, strong vibration |
+| Urgent | Vehicle approaching faster than 2 m/s with under 3 s to contact, a vehicle under 5 m that crosses the path, or an obstacle or person in the centre under 1.5 m | Interrupts speech, strong vibration |
 | Warning | Stairs ahead, pole at 3 m in the centre, person in the centre under 4 m | Speaks when the current phrase ends |
 | Information | Crosswalk ahead, stop sign, person or vehicle on a side under 2 m | Speaks only if nothing else is waiting |
 | Ignore | Parked car or person on a side further than 2 m, people ahead further than 4 m | Silent, but said if the person touches the screen |
@@ -124,6 +124,12 @@ For each tracked object:
 - **Silence between calm phrases:** 2.5 s, so the person hears the street and each phrase ends.
 - **One touch answers "what is around me?":** up to 3 objects under 8 m, the nearest first. With nothing to say: "Assistance active. Rien de détecté.", never that the way is free.
 - **Meters only after a check.** `basira setup-distance` compares the camera with a tape at 1, 2, 3 and 5 m, then checks at 1.5, 2.5 and 4 m. If the mean error is 25% or more, the phone says "proche" under 2 m, and no number.
+
+**Changed after the first blind test (28 December 2026):**
+
+- **What comes closer must grow.** An approaching vehicle counts only if its box also grows by 20% per second. A depth that trembles gave most false "Stop" alerts.
+- **A person has a maximum distance,** the one of a person of 1.9 m with the same size in the image.
+- **A crossing vehicle is urgent** under 5 m, if it moves towards the path by 30% of the image width per second, without the movement of the camera.
 
 **Two cases decided in phase 1:**
 
@@ -510,6 +516,8 @@ git push origin v0.2.0
 - Measure alerts caught, alerts missed, false alerts per minute, delay and distance error.
 - Full review: security, accessibility, code quality. Fix what matters.
 
+**Done so far (28 December 2026):** `basira evaluate` compares the alerts with marked dangers. A first test on five stock videos, and a review of security, accessibility and code, are in `docs/evaluation.md`. The 10 clips of the author, with corrected distances, are still needed.
+
 **Safety during tests:** always with a sighted partner, away from traffic, never with closed eyes near a road. Do not test with a visually impaired person without the teacher's approval and proper supervision. Asking for their opinion in an interview is safe and very valuable.
 
 **Done when:** `docs/evaluation.md` has the real numbers, the conditions and the known limits.
@@ -540,6 +548,8 @@ git push
 
 - Blur faces and plates. Keep the file outside Git: use a GitHub release or YouTube.
 - Report and slides for the module, and 10 interview questions with answers in the author's own words.
+
+**Done so far (28 December 2026):** the README, `docs/report.md`, `docs/slides.html`, `docs/demo-script.md` and `docs/interview.md`. The video is still to film.
 
 **Done when:** someone who knows nothing about the project understands it from the README in one minute.
 
