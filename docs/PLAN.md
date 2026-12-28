@@ -487,7 +487,7 @@ git push
 - Connect the real phone to the laptop. Write the setup guide for the certificate and the hotspot.
 - Measure each step, then improve the slowest one: image size, depth every N frames, half precision, ONNX or OpenVINO on CPU.
 - Demo screen for the video.
-- Added with the author's agreement: the app is installed from Chrome with its own icon, the phone keeps the pairing code, and a double-click starts the laptop. A separate Android app (APK) is not planned: it would rebuild the camera, the voice and the connection.
+- Added with the author's agreement: the app is installed from Chrome with its own icon, the phone keeps the pairing code, and a double-click starts the laptop. The laptop can also make its own Wi-Fi (`--hotspot`), to work outside without internet. A separate Android app (APK) is not planned: it would rebuild the camera, the voice and the connection.
 
 **Done when:** a 15-minute session has no crash and no growing delay, and the before and after timings are recorded.
 

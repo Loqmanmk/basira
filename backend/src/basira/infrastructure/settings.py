@@ -1,5 +1,6 @@
 """Reads the config files and refuses wrong values at startup, not in the street."""
 
+from ipaddress import IPv4Address
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -235,6 +236,7 @@ class FrameLimitSettings(_Settings):
 
 class ServerSettings(_Settings):
     port: int = Field(ge=1, le=65535)
+    hotspot_address: IPv4Address
     max_sessions: int = Field(ge=1)
     max_waiting_connections: int = Field(ge=1)
     hello_timeout_ms: int = Field(gt=0)

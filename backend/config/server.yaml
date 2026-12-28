@@ -1,6 +1,9 @@
 # The live server. Starting values: tune them in phase 8 with the real phone.
 
 port: 8443
+# The address Windows normally gives to this laptop on its own mobile hotspot. It does not
+# depend on the place, so the certificate and the icon of the phone also work outside.
+hotspot_address: 192.168.137.1
 # One phone at a time, so the GPU serves the person who is walking.
 max_sessions: 1
 # Connections that have not given the pairing code yet. More are refused at once.

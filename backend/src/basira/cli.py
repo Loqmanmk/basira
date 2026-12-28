@@ -8,6 +8,7 @@ import socket
 import sys
 import threading
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from statistics import fmean
@@ -81,6 +82,23 @@ _CLIP_NAME = re.compile(r"(\d+(?:[.,]\d+)?)m\.(?:mp4|mov)", re.IGNORECASE)
 _logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True, slots=True)
+class _Network:
+    """Where the phone finds this laptop. Each one has its own certificate and pairing code."""
+
+    address: str
+    folder: Path
+    certificate_command: str
+
+    def find_certificate(self) -> CertificateFiles:
+        return find_certificate(
+            self.folder,
+            self.address,
+            now=datetime.now(UTC),
+            command=self.certificate_command,
+        )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     arguments = _parser().parse_args(argv)
@@ -125,6 +143,10 @@ def _parser() -> argparse.ArgumentParser:
     forget.set_defaults(run=_forget_phone)
     certificate = commands.add_parser("certificate", help="make the HTTPS certificate of the phone")
     certificate.set_defaults(run=_certificate)
+    for command in (setup, serve, certificate):
+        command.add_argument(
+            "--hotspot", action="store_true", help="use the laptop's own Wi-Fi, for example outside"
+        )
     for command in (analyze, calibrate, check, setup, serve):
         command.add_argument("--profile", choices=["gpu", "cpu"], default="gpu")
     return parser
@@ -192,9 +214,10 @@ def _log_report(report: AnalysisReport, output: Path, words: DistanceWords) -> N
 
 def _serve(arguments: argparse.Namespace) -> None:
     # Without HTTPS the video would travel unencrypted, so the server stays on this laptop.
-    address = _local_network_address() if arguments.wifi else "127.0.0.1"
-    certificate = _find_certificate(address) if arguments.wifi else None
     settings = load_server_settings(_CONFIG_DIR / "server.yaml")
+    network = _network(arguments, settings) if arguments.wifi or arguments.hotspot else None
+    address = "127.0.0.1" if network is None else network.address
+    certificate = None if network is None else network.find_certificate()
     _check_ready(address, settings.port)
 
     profile = load_profile(_CONFIG_DIR / f"{arguments.profile}.yaml")
@@ -233,7 +256,9 @@ def _serve(arguments: argparse.Namespace) -> None:
         return processor if feed is None else ShownProcessor(processor, feed)
 
     if certificate is None:
-        _logger.warning("without --wifi, only this laptop can connect. See docs/phone-setup.md")
+        _logger.warning(
+            "without --wifi or --hotspot, only this laptop can connect. See docs/phone-setup.md"
+        )
     if phone is None:
         _logger.warning(
             "no corrected phone: distances are not spoken. Run basira setup-distance, "
@@ -245,6 +270,7 @@ def _serve(arguments: argparse.Namespace) -> None:
         address,
         certificate,
         settings,
+        pairing_folder=None if network is None else network.folder,
         new_processor=new_processor,
         words=words,
         show_code=arguments.pair,
@@ -253,10 +279,10 @@ def _serve(arguments: argparse.Namespace) -> None:
 
 def _setup_distance(arguments: argparse.Namespace) -> None:
     path = _new_phone_path(arguments.phone)
-    address = _local_network_address()
-    certificate = _find_certificate(address)
     settings = load_server_settings(_CONFIG_DIR / "server.yaml")
-    _check_ready(address, settings.port)
+    network = _network(arguments, settings)
+    certificate = network.find_certificate()
+    _check_ready(network.address, settings.port)
 
     profile = load_profile(_CONFIG_DIR / f"{arguments.profile}.yaml")
     distance = load_distance_settings(_CONFIG_DIR / "distance.yaml")
@@ -267,9 +293,10 @@ def _setup_distance(arguments: argparse.Namespace) -> None:
         timeout_ms=setup.timeout_ms,
     )
     server = _build_server(
-        address,
+        network.address,
         certificate,
         settings,
+        pairing_folder=network.folder,
         new_processor=lambda: live,
         words=DistanceWords.NONE,
         show_code=False,
@@ -303,8 +330,22 @@ def _tell(measure: Measure) -> None:
     _logger.info("real=%.1f m camera=%.2f m", measure.real_m, measure.measured_m)
 
 
-def _find_certificate(address: str) -> CertificateFiles:
-    return find_certificate(_CERTIFICATE_DIR, address, now=datetime.now(UTC))
+def _network(arguments: argparse.Namespace, settings: ServerSettings) -> _Network:
+    if arguments.hotspot:
+        return _Network(
+            address=str(settings.hotspot_address),
+            folder=_hotspot_dir(),
+            certificate_command="basira certificate --hotspot",
+        )
+    return _Network(
+        address=_local_network_address(),
+        folder=_CERTIFICATE_DIR,
+        certificate_command="basira certificate",
+    )
+
+
+def _hotspot_dir() -> Path:
+    return _CERTIFICATE_DIR / "hotspot"
 
 
 def _check_ready(address: str, port: int) -> None:
@@ -326,6 +367,11 @@ def _check_port_is_free(address: str, port: int) -> None:
                 raise UserError(
                     "Basira is already running in another window. Close that window first"
                 ) from error
+            if error.errno == errno.EADDRNOTAVAIL:
+                raise UserError(
+                    f"this laptop does not have the address {address} now. Turn on its Wi-Fi: "
+                    "Paramètres > Réseau et Internet > Point d'accès sans fil mobile"
+                ) from error
             # Any other problem is explained better by the server itself.
             _logger.debug("port check skipped: %s", error)
 
@@ -335,6 +381,7 @@ def _build_server(
     certificate: CertificateFiles | None,
     settings: ServerSettings,
     *,
+    pairing_folder: Path | None,
     new_processor: Callable[[], SessionProcessor],
     words: DistanceWords,
     show_code: bool,
@@ -345,8 +392,8 @@ def _build_server(
     # The phone keeps its code. On this laptop only, a new one each time costs nothing.
     pairing = (
         Pairing(code=new_code(), is_new=True)
-        if certificate is None
-        else load_pairing_code(_CERTIFICATE_DIR)
+        if pairing_folder is None
+        else load_pairing_code(pairing_folder)
     )
     app = create_app(
         settings,
@@ -365,7 +412,7 @@ def _build_server(
     return uvicorn.Server(
         uvicorn.Config(
             app,
-            # Only the Wi-Fi card, not the virtual networks of WSL or VMware.
+            # Only the network of the phone, not the virtual networks of WSL or VMware.
             host=address,
             port=settings.port,
             ssl_certfile=str(certificate.certificate) if certificate else None,
@@ -380,22 +427,22 @@ def _build_server(
     )
 
 
-def _certificate(_: argparse.Namespace) -> None:
-    address = _local_network_address()
-    now = datetime.now(UTC)
+def _certificate(arguments: argparse.Namespace) -> None:
+    network = _network(arguments, load_server_settings(_CONFIG_DIR / "server.yaml"))
     try:
-        files = find_certificate(_CERTIFICATE_DIR, address, now=now)
+        files = network.find_certificate()
     except UserError:
-        files = create_certificate(_CERTIFICATE_DIR, address, now=now)
-        _logger.info("new certificate for %s, valid for %d days", address, VALID_FOR.days)
+        files = create_certificate(network.folder, network.address, now=datetime.now(UTC))
+        _logger.info("new certificate for %s, valid for %d days", network.address, VALID_FOR.days)
     else:
         # A new one would make the phone refuse the laptop until it is installed again.
-        _logger.info("the certificate for %s is still valid: nothing changed", address)
+        _logger.info("the certificate for %s is still valid: nothing changed", network.address)
     _logger.info("copy this file to the phone, and only this one: %s", files.for_phone)
 
 
 def _forget_phone(_: argparse.Namespace) -> None:
-    if forget_pairing_code(_CERTIFICATE_DIR):
+    # A list, so both are deleted: a lost phone must not keep one way in.
+    if any([forget_pairing_code(folder) for folder in (_CERTIFICATE_DIR, _hotspot_dir())]):
         _logger.info("phone forgotten. If the server is running, stop it and start it again")
     else:
         _logger.info("no phone is paired: nothing changed")

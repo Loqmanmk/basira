@@ -69,9 +69,42 @@ If the laptop is off, the app still opens, and says "Ordinateur introuvable" whe
 
 ### Keep the same address
 
-The certificate, the code and the icon work for one address of the laptop. In the settings page of your Wi-Fi box, reserve the current address for the laptop (often called "DHCP static" or "réservation d'adresse"). On another network, such as a hotspot, the address changes: the certificate and the pairing must be done again for it.
+The certificate, the code and the icon work for one address of the laptop. In the settings page of your Wi-Fi box, reserve the current address for the laptop (often called "DHCP static" or "réservation d'adresse"). For use without this Wi-Fi, see the next section.
 
-## 4. Test with TalkBack
+## 4. Use it without the home Wi-Fi
+
+The laptop can make its own Wi-Fi, called a mobile hotspot. The phone connects straight to it. Basira needs no internet. The hotspot has its own certificate, pairing code and icon, so the home setup keeps working.
+
+**Not yet tested with a real phone or without internet.** Test it at home first.
+
+### Prepare it (once, at home)
+
+1. Make the certificate of the hotspot:
+
+```bash
+uv run --project backend basira certificate --hotspot
+```
+
+2. Copy `certificates/hotspot/basira-phone.crt` to the phone and install it, as in section 2. Keep the first certificate: it is the one of the home Wi-Fi.
+3. On the laptop: **Paramètres > Réseau et Internet > Point d'accès sans fil mobile**. Choose a long password, turn off the power saving option if there is one (it stops the hotspot when no phone is connected), then turn the hotspot on.
+4. On the phone, connect to the Wi-Fi of the laptop. If Android says that it has no internet, choose to **stay connected**.
+5. Double-click `demarrer-basira-dehors.cmd`, scan the QR code, open it in Chrome, and install the app again. The phone then has two Basira icons: remove the old one if you always use the hotspot, also at home.
+
+### Each time
+
+1. Turn on the hotspot, and connect the phone to it.
+2. Double-click `demarrer-basira-dehors.cmd`, then touch the Basira icon of the hotspot.
+
+In a terminal: `uv run --project backend basira serve --hotspot`. `setup-distance` also accepts `--hotspot`.
+
+### Outside
+
+- **Always with a sighted helper who watches the traffic,** on a quiet pavement.
+- The laptop must stay awake with its lid closed: **Panneau de configuration > Options d'alimentation > Choisir l'action qui suit la fermeture du capot > Ne rien faire**. Put it back afterwards.
+- Keep the bag open and the tests short: a working laptop gets hot in a closed bag.
+- On battery the AI is about twice as slow, so the alerts come later.
+
+## 5. Test with TalkBack
 
 1. Turn TalkBack on: **Settings > Accessibility > TalkBack**, or hold both volume keys for 3 seconds.
 2. With TalkBack, one touch reads an element and a double tap activates it.
@@ -94,6 +127,8 @@ The certificate, the code and the icon work for one address of the laptop. In th
 | "Basira is already running in another window" (on the laptop) | Close the other Basira window, then start again. |
 | "Ordinateur introuvable" | Start Basira on the laptop, and check that both are on the same Wi-Fi. |
 
+| "this laptop does not have the address 192.168.137.1" (on the laptop) | The hotspot is off: turn it on. If it is on, Windows uses another address: `ipconfig` shows it. Write it in `backend/config/server.yaml` (`hotspot_address`), then make the hotspot certificate again. |
+
 **Firewall rule.** In a PowerShell opened as administrator. It opens only the port of Basira, only on private networks, only to devices of the same network:
 
 ```powershell
@@ -101,6 +136,12 @@ New-NetFirewallRule -DisplayName "Basira (Wi-Fi prive)" -Direction Inbound -Acti
 ```
 
 The path is the one of your Python 3.12.
+
+For the hotspot, Windows may call the network "public". This rule accepts connections only on the address of the hotspot, only from the devices connected to it:
+
+```powershell
+New-NetFirewallRule -DisplayName "Basira (point d'acces)" -Direction Inbound -Action Allow -Profile Any -Protocol TCP -LocalPort 8443 -LocalAddress 192.168.137.1 -RemoteAddress LocalSubnet -Program "C:\Program Files\Python312\python.exe"
+```
 
 ## When the project is over
 

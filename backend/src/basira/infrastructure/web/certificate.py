@@ -80,10 +80,12 @@ def create_certificate(folder: Path, address: str, *, now: datetime) -> Certific
     return files
 
 
-def find_certificate(folder: Path, address: str, *, now: datetime) -> CertificateFiles:
+def find_certificate(
+    folder: Path, address: str, *, now: datetime, command: str = "basira certificate"
+) -> CertificateFiles:
     """Return the certificate of this laptop, or explain why it cannot be used."""
     files = _files(folder)
-    advice = "run `basira certificate`, then install the new file on the phone"
+    advice = f"run `{command}`, then install the new file on the phone"
     if not all(path.is_file() for path in (files.certificate, files.key, files.for_phone)):
         raise UserError(f"no certificate for the phone yet: {advice}")
     certificate = x509.load_pem_x509_certificate(files.certificate.read_bytes())
