@@ -18,7 +18,7 @@
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {
-    "@fontsource/atkinson-hyperlegible-next": "5.3.1",
+    "@fontsource/atkinson-hyperlegible-next": "6.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
