@@ -48,18 +48,19 @@ Five stock videos were marked by eye **before** Basira ran on them: 18 moments w
 
 | | First try | After |
 |---|---|---|
-| Dangers announced | 4 of 18 | **9 of 18** |
-| Of the 14 urgent ones | 4 | **9** |
+| Dangers announced | 4 of 18 | **13 of 18** |
+| Of the 14 urgent ones | 4 | **12** |
 | False "Stop" alerts per minute | 7.2 | **1.1** |
 
 **This table is not a proof.** The rules changed after seeing these five videos. The honest proof needs new videos, marked before the test.
 
 ### What is still missed
 
-- **Stairs and crosswalks (3 of the 9 misses).** The detector does not know them. A ready-made model with 4,585 words was tried: it found no stairs in the stairs video and no crosswalk at dusk. It stays off: "Passage piéton" at the wrong place would be worse than silence.
-- **People close by (4 misses),** often when somebody else was announced just before.
-- **A loaded motorbike and a van** in a busy street at night.
-- **A truck that turns across the path.** The first version announced it, the new one does not: this is a price of the stricter rule.
+- **Stairs and crosswalks (3 of the 5 misses).** The detector does not know them. A ready-made model with 4,585 words was tried: it found no stairs in the stairs video and no crosswalk at dusk. It stays off: "Passage piéton" at the wrong place would be worse than silence.
+- **A loaded motorbike** in a busy street at night, announced as a person because of its rider.
+- **A second person in a crowd,** when "Personne devant" was said less than 5 s before.
+
+**Silenced, not unseen.** Six of the first nine misses were detected by the AI, but the rules kept them quiet. This is why the rules are measured, not only the AI.
 
 ## 5. Never fail silently
 
@@ -84,7 +85,7 @@ The threats, the protections, their tests and **what is not protected** are in [
 
 ## 7. Quality
 
-- 594 automatic tests on the laptop and 137 on the phone app. The rules are covered at 100%.
+- 617 automatic tests on the laptop and 137 on the phone app. The rules are covered at 100%.
 - The new code was broken on purpose in 16 places. The tests noticed 15. The missing test was then added, and it notices the last one.
 - Every change on GitHub runs the tests, an audit of the dependencies and a search for secrets.
 

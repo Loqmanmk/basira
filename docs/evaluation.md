@@ -308,3 +308,53 @@ Date: 2026-12-28. Reproduced with a simulated laptop and camera, then fixed. **N
 - **A stuck AI:** the laptop kept sending "I am here", so the phone stayed "active" and said "Rien de détecté". It now pauses after 3 s without an answer to its images. The laptop also runs its models once before the phone connects, because the first image of a cold model took 3.7 s.
 - **A camera taken by another app or a call:** the video element keeps its last image, which could be sent again and again. The phone now checks that the camera is live, and says "La caméra s'est arrêtée".
 - **A short Wi-Fi cut:** the laptop keeps the old session for up to 10 s and answered "busy", which stopped the phone until a touch. The phone now tries again by itself.
+
+## The 90% goal, function by function
+
+Date: 2026-12-28. The author's goal: every function must reach 90%, for the dangers caught **and** for the alerts that are true. `basira evaluate` now gives both for each function. Under 20 dangers it never says "reached", because a good result can be luck.
+
+The same five stock videos, so **not blind**: the rules were tuned on them.
+
+| Function | Dangers caught | True alerts | 90% goal |
+|---|---|---|---|
+| People | 11 of 12 | 21 of 22 | not enough dangers to say |
+| Vehicles | 2 of 3 | 3 of 5 | not reached |
+| Stairs | 0 of 1 | none | not reached: not detected |
+| Crosswalks | 0 of 2 | none | not reached: not detected |
+| Poles, holes | not marked as required | none | not detected |
+| **Total** | **13 of 18** (9 before), urgent moments 12 of 14 | 2 false "Stop" (2 before) | **not reached** |
+
+### What changed
+
+Six of the nine dangers missed before were **seen** by the AI, then silenced by the rules.
+
+1. **People, bicycles and motorbikes that come closer** are a warning in any zone, under 4.5 m, if they grow by 20% per second. Before, somebody on a side was said only under 2 m.
+2. **People ahead** are a warning under 5 m (4 m before).
+3. **An approaching vehicle** is urgent under 3.5 s before contact (3.0 before). The turning truck was missed at 3.03 s.
+
+**Price:** Basira speaks more: 40 alerts instead of 25 on the eight stock videos, 182 s in total.
+
+### Tried and refused
+
+| Idea | Why not |
+|---|---|
+| 3 sightings before "Stop" instead of 2 | One false alert less, but `busy-square` kept 1 of its 6 urgent alerts, and 5 of the 6 were crossing cars checked by eye |
+| The same phrase again after 3 s instead of 5 | One more danger caught, but "Personne devant" every 3 s in a busy street |
+| Obstacles from the distance image, without a trained model | It took the road for an obstacle, and missed white posts and the steps |
+| Distance on every second image | Same score on the marked videos, but 3 of the 9 crossing cars checked by eye were lost on the others |
+
+### The distances matter most
+
+The same decisions, with every distance changed on purpose:
+
+| Distances | Dangers caught | False "Stop" |
+|---|---|---|
+| 25% too short | 13 | 4 |
+| as measured | 13 | 2 |
+| 25% too long | 11 | 2 |
+
+So the correction with a tape measure comes before any other tuning.
+
+### Why the speed stays near 10 images per second
+
+The distance model takes about 37 ms, of which about 30 ms is Python preparing the work: a smaller image is not faster on this laptop. The GPU also reported that it slowed down for heat and power (780 MHz of about 1500). `torch.export` was 5 times slower. A direct preparation of the image gave the same distances but saved only 1.4 ms. The next idea is ONNX Runtime, which runs the model without Python: not installed, not measured.

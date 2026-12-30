@@ -12,7 +12,7 @@ A wrong alert must be explained and corrected. With rules, I can say why "Stop" 
 A model learned from many images how perspective and size relate to distance. It is often wrong on a new camera, so I correct it with a tape measure. For a person, I also use their size: somebody who fills the image cannot be far.
 
 **4. What was your worst result?**
-The first blind test: 4 dangers of 18, and 13 false "Stop" alerts in under two minutes. It showed two causes. The distance trembled, and people were measured too far. After the fixes: 9 of 18, and 2 false alerts. But I tuned it on the same videos, so I still need new ones to prove it.
+The first blind test: 4 dangers of 18, and 13 false "Stop" alerts in under two minutes. It showed two causes. The distance trembled, and people were measured too far. After the fixes: 13 of 18, and 2 false alerts. But I tuned it on the same videos, so I still need new ones to prove it.
 
 **5. How did you remove the false alerts?**
 With a physical fact: what comes closer must grow in the image. The false cars had a distance that fell, but their size did not change.
@@ -30,6 +30,6 @@ The phone says it. We tested the lost connection, a stuck AI and a stopped camer
 It stays in memory, between the phone and the laptop, encrypted. A code of 256 random bits pairs one phone. Nothing is recorded, and nobody is recognised. I also wrote what is not protected. (`docs/threat-model.md`)
 
 **10. Could a blind person use it tomorrow?**
-No. It misses half of the dangers in my test, it does not see stairs, and it was not tested in real streets. The next steps are the distance setup, 10 street clips, then interviews. A test with a visually impaired person needs proper supervision.
+No. It still misses 5 of the 18 dangers in my test, it does not see stairs, and it was not tested in real streets. The next steps are the distance setup, 10 street clips, then interviews. A test with a visually impaired person needs proper supervision.
 
 **If they ask how you worked:** I directed an AI assistant, with written rules: one phase at a time, tests first, no result without a measure. I made the decisions and tested on my phone. Then explain one decision that you changed, such as making the app speak more after your first test.

@@ -112,7 +112,7 @@ In a terminal: `uv run --project backend basira serve --hotspot`. `setup-distanc
 
 ## What the phone says
 
-- **By itself:** people ahead under 4 m, people and vehicles on a side under 2 m, and every danger. Each one once, then again only when it is clearly closer.
+- **By itself:** people ahead under 5 m, people who come closer on any side, people and vehicles on a side under 2 m, and every danger. Each one once, then again only when it is clearly closer.
 - **One touch:** what is around, the nearest first.
 - **"Rien de détecté" does not mean that the way is free.** Basira misses things.
 

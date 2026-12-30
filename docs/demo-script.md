@@ -17,7 +17,7 @@
 | 5 to 10 s | The street appears. Title: **Basira. A phone that watches the street.** | "Voici ce que Basira a vu." |
 | 10 to 35 s | The demo window: boxes, distances, and the phrase | The real voice of the phone. No music over it |
 | 35 to 45 s | Two halves: what the AI sees, and the person who listens. One touch: "Personne devant. Voiture à gauche." | "Il parle peu, exprès : la rue s'écoute aussi." |
-| 45 to 55 s | The diagram of the README, then three results from [evaluation.md](evaluation.md) | "Sur 5 vidéos : 9 dangers sur 18 annoncés. Le reste est écrit aussi." |
+| 45 to 55 s | The diagram of the README, then three results from [evaluation.md](evaluation.md) | "Sur 5 vidéos : 13 dangers sur 18 annoncés. Le reste est écrit aussi." |
 | 55 to 60 s | "Prototype. Ne remplace pas une canne." and the GitHub link | Silence |
 
 Use the newest results on the day of the video, not the ones above.

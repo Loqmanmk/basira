@@ -113,10 +113,10 @@ For each tracked object:
 
 | Level | Example | Phone behaviour |
 |---|---|---|
-| Urgent | Vehicle approaching faster than 2 m/s with under 3 s to contact, a vehicle under 5 m that crosses the path, or an obstacle or person in the centre under 1.5 m | Interrupts speech, strong vibration |
-| Warning | Stairs ahead, pole at 3 m in the centre, person in the centre under 4 m | Speaks when the current phrase ends |
+| Urgent | Vehicle approaching faster than 2 m/s with under 3.5 s to contact, a vehicle under 5 m that crosses the path, or an obstacle or person in the centre under 1.5 m | Interrupts speech, strong vibration |
+| Warning | Stairs ahead, pole at 3 m in the centre, person in the centre under 5 m, person or two-wheeler under 4.5 m that comes closer on any side | Speaks when the current phrase ends |
 | Information | Crosswalk ahead, stop sign, person or vehicle on a side under 2 m | Speaks only if nothing else is waiting |
-| Ignore | Parked car or person on a side further than 2 m, people ahead further than 4 m | Silent, but said if the person touches the screen |
+| Ignore | Parked car or person on a side further than 2 m, people ahead further than 5 m | Silent, but said if the person touches the screen |
 
 **Changed after the first test with the real phone (December 2026):** the first version was too silent to feel helpful.
 
@@ -130,6 +130,9 @@ For each tracked object:
 - **What comes closer must grow.** An approaching vehicle counts only if its box also grows by 20% per second. A depth that trembles gave most false "Stop" alerts.
 - **A person has a maximum distance,** the one of a person of 1.9 m with the same size in the image.
 - **A crossing vehicle is urgent** under 5 m, if it moves towards the path by 30% of the image width per second, without the movement of the camera.
+
+- **Somebody who comes closer** is a warning on any side under 4.5 m, if they grow by 20% per second.
+- **The goal is 90% for each function,** for the dangers caught and for the true alerts, on at least 20 dangers. A function under the goal is shown as such in `docs/evaluation.md`.
 
 **Two cases decided in phase 1:**
 

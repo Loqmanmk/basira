@@ -13,7 +13,7 @@ Measured, with their limits. The full story, failures included, is in [docs/eval
 | What | Result | Goal |
 |---|---|---|
 | Dangers announced, 5 stock videos, first try | 4 of 18 | |
-| The same videos, after the fixes they inspired | **9 of 18** | 90% of urgent dangers |
+| The same videos, after the fixes they inspired | **13 of 18** | 90% of urgent dangers |
 | False "Stop" alerts per minute, first try, then after | 7.2, then **1.1** | under 1 |
 | Live speed, plugged in, simulated phone | 8.8 to 11.6 images per second | 10 |
 | 15 minutes without a stop, simulated phone | no error, no growing delay | same |
@@ -134,7 +134,7 @@ The result is a copy of the video with boxes and subtitles, and the terminal lis
 uv run --project backend basira evaluate evaluation/my-videos.yaml --videos recordings/street
 ```
 
-It lists the dangers caught and missed, and the false urgent alerts.
+It lists the dangers caught and missed, the false urgent alerts, and a score for each function. The goal is 90% of dangers caught and 90% of true alerts, on at least 20 dangers.
 
 ## Run the checks
 
