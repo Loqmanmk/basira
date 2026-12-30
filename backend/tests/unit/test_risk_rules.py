@@ -8,6 +8,7 @@ from basira.domain.geometry import BoundingBox, Zone
 from basira.domain.hazard import RiskLevel
 from basira.domain.risk.rules import (
     ApproachingVehicleRule,
+    ComingCloserRule,
     CrossingVehicleRule,
     InformationRule,
     ObstacleRule,
@@ -23,6 +24,11 @@ APPROACHING = ApproachingVehicleRule(
     time_to_contact_s=Threshold(enter=3.0, exit=4.0),
 )
 CROSSING = CrossingVehicleRule(min_sideways_per_s=0.3, distance_m=Threshold(enter=5.0, exit=6.0))
+COMING = ComingCloserRule(
+    object_classes=frozenset({ObjectClass.PERSON, ObjectClass.MOTORCYCLE}),
+    min_growth_per_s=0.2,
+    distance_m=Threshold(enter=4.5, exit=5.0),
+)
 OBSTACLE = ObstacleRule(
     object_classes=frozenset({ObjectClass.POLE}),
     urgent_distance_m=Threshold(enter=1.5, exit=1.8),
@@ -263,3 +269,39 @@ class TestCrossingVehicle:
         obj = tracked(ObjectClass.PERSON, 3.0, sideways_per_s=0.6)
 
         assert CROSSING.assess(obj, Zone.CENTER, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+
+class TestComingCloser:
+    """Somebody who will pass very close. On a side, they are a warning before they are near."""
+
+    @pytest.mark.parametrize("zone", list(Zone))
+    @pytest.mark.parametrize("who", [ObjectClass.PERSON, ObjectClass.MOTORCYCLE])
+    def test_somebody_who_comes_is_a_warning_in_any_zone(
+        self, who: ObjectClass, zone: Zone
+    ) -> None:
+        obj = tracked(who, 4.0, growth_per_s=0.3)
+
+        assert COMING.assess(obj, zone, RiskLevel.IGNORE) is RiskLevel.WARNING
+
+    @pytest.mark.parametrize("growth", [None, -0.3, 0.0, 0.19])
+    def test_somebody_who_stays_or_leaves_is_ignored(self, growth: float | None) -> None:
+        obj = tracked(ObjectClass.PERSON, 3.0, growth_per_s=growth)
+
+        assert COMING.assess(obj, Zone.LEFT, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    @pytest.mark.parametrize("distance_m", [None, 4.6])
+    def test_somebody_far_or_not_measured_is_ignored(self, distance_m: float | None) -> None:
+        obj = tracked(ObjectClass.PERSON, distance_m, growth_per_s=0.5)
+
+        assert COMING.assess(obj, Zone.LEFT, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    def test_other_objects_are_ignored(self) -> None:
+        obj = tracked(ObjectClass.CAR, 3.0, growth_per_s=0.5)
+
+        assert COMING.assess(obj, Zone.LEFT, RiskLevel.IGNORE) is RiskLevel.IGNORE
+
+    def test_stays_a_warning_until_the_exit_limit(self) -> None:
+        obj = tracked(ObjectClass.PERSON, 4.8, growth_per_s=0.3)
+
+        assert COMING.assess(obj, Zone.LEFT, RiskLevel.INFORMATION) is RiskLevel.IGNORE
+        assert COMING.assess(obj, Zone.LEFT, RiskLevel.WARNING) is RiskLevel.WARNING

@@ -60,7 +60,7 @@ def test_approaching_car_is_urgent_and_announced_once(
     assert alert.level is RiskLevel.URGENT
     assert alert.zone is Zone.LEFT
     assert alert.distance_m is not None
-    assert 21 < alert.distance_m < 24, "about 3 seconds before contact"
+    assert 25 < alert.distance_m < 28, "about 3.5 seconds before contact"
 
 
 def test_walking_past_a_parked_car_is_said_once_when_beside(
@@ -117,7 +117,7 @@ def test_calm_phrases_leave_time_to_hear_the_street(announcer: Announcer, clock:
     def scene(t: float) -> list[TrackedObject]:
         return [
             tracked(ObjectClass.STAIRS, 3.0, track_id=1),
-            tracked(ObjectClass.PERSON, 1.5, zone=Zone.LEFT, track_id=2),
+            tracked(ObjectClass.PERSON, 1.5, growth_per_s=0.0, zone=Zone.LEFT, track_id=2),
             tracked(ObjectClass.CAR, 1.5, zone=Zone.RIGHT, track_id=3),
         ]
 
@@ -269,7 +269,10 @@ def test_level_by_object(
     level: RiskLevel,
 ) -> None:
     alerts = play(
-        announcer, clock, lambda t: [tracked(object_class, distance_m, zone=zone)], seconds=1
+        announcer,
+        clock,
+        lambda t: [tracked(object_class, distance_m, growth_per_s=0.0, zone=zone)],
+        seconds=1,
     )
 
     assert [alert.level for alert in alerts] == [level]
@@ -278,7 +281,7 @@ def test_level_by_object(
 @pytest.mark.parametrize(
     ("object_class", "zone", "distance_m"),
     [
-        (ObjectClass.PERSON, Zone.CENTER, 4.2),
+        (ObjectClass.PERSON, Zone.CENTER, 5.2),
         (ObjectClass.PERSON, Zone.LEFT, 2.1),
         (ObjectClass.CAR, Zone.RIGHT, 2.1),
         (ObjectClass.POLE, Zone.RIGHT, 1.0),
@@ -291,7 +294,7 @@ def test_what_is_far_or_beside_the_path_stays_silent(
     zone: Zone,
     distance_m: float,
 ) -> None:
-    scene = [tracked(object_class, distance_m, zone=zone)]
+    scene = [tracked(object_class, distance_m, growth_per_s=0.0, zone=zone)]
 
     assert play(announcer, clock, lambda t: scene, seconds=1) == []
 
@@ -318,3 +321,14 @@ def test_alert_at_the_age_limit_is_kept(announcer: Announcer, clock: FakeClock) 
 
 def test_empty_street_is_silent(announcer: Announcer, clock: FakeClock) -> None:
     assert play(announcer, clock, lambda t: [], seconds=1) == []
+
+
+def test_somebody_coming_on_a_side_is_a_warning_before_they_are_near(
+    announcer: Announcer, clock: FakeClock
+) -> None:
+    def scene(t: float) -> list[TrackedObject]:
+        return [tracked(ObjectClass.PERSON, 5 - t, growth_per_s=0.3, zone=Zone.LEFT)]
+
+    [alert] = play(announcer, clock, scene, seconds=2)
+
+    assert (alert.level, alert.zone) == (RiskLevel.WARNING, Zone.LEFT)

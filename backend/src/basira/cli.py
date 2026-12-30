@@ -25,7 +25,7 @@ from basira.application.measure_clip import ClipMeasurer
 from basira.application.ports import DepthEstimator, Image, ObjectDetector
 from basira.application.process_frame import FrameProcessor
 from basira.application.sampling import sample
-from basira.application.score_alerts import ClipScore, score_alerts
+from basira.application.score_alerts import ClipScore, score_alerts, score_by_function
 from basira.bootstrap import (
     build_clip_measurer,
     build_depth_estimator,
@@ -38,6 +38,7 @@ from basira.domain.calibration import DistanceCorrection, Measure, fit_correctio
 from basira.infrastructure.clock import SystemClock
 from basira.infrastructure.settings import (
     DepthSettings,
+    DetectionGoalSettings,
     DistanceGoalSettings,
     DistanceSettings,
     PhoneSettings,
@@ -257,6 +258,7 @@ def _evaluate(arguments: argparse.Namespace) -> None:
         scores.append(score)
         seconds += clock.now_ms() / 1000
     _log_total(scores, seconds)
+    _log_functions(scores, pipeline.detection_goal)
 
 
 def _log_score(name: str, alerts: Sequence[Alert], score: ClipScore, words: DistanceWords) -> None:
@@ -304,6 +306,19 @@ def _log_total(scores: Sequence[ClipScore], seconds: float) -> None:
     _logger.info("alerts with nothing marked=%d", sum(len(score.unexpected) for score in scores))
     if delays_ms:
         _logger.info("mean delay after the mark=%.1f s", fmean(delays_ms) / 1000)
+
+
+def _log_functions(scores: Sequence[ClipScore], goal: DetectionGoalSettings) -> None:
+    for name, score in score_by_function(scores).items():
+        _logger.info(
+            "function=%s caught=%d/%d true alerts=%d/%d goal: %s",
+            name,
+            score.caught,
+            score.dangers,
+            score.true_alerts,
+            score.alerts,
+            score.verdict(min_rate=goal.min_rate, min_dangers=goal.min_dangers),
+        )
 
 
 def _log_report(report: AnalysisReport, output: Path, words: DistanceWords) -> None:

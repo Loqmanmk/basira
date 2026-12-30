@@ -1,10 +1,11 @@
 """Compares the alerts of a video with the dangers that a person marked by eye."""
 
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Sequence, Set
 from dataclasses import dataclass
 
 from basira.domain.alert import Alert
-from basira.domain.detection import ObjectClass
+from basira.domain.detection import VEHICLES, ObjectClass
 from basira.domain.geometry import Zone
 from basira.domain.hazard import RiskLevel
 
@@ -35,6 +36,7 @@ class ClipScore:
     caught: Sequence[ExpectedEvent]
     missed: Sequence[ExpectedEvent]
     """Required events without any correct alert."""
+    alerts: Sequence[Alert]
     unexpected: Sequence[Alert]
     """Alerts that describe no event at all."""
     false_urgent: Sequence[Alert]
@@ -58,6 +60,7 @@ def score_alerts(
     return ClipScore(
         caught=[event for event, _ in caught],
         missed=[event for event, correct in found if event.required and not correct],
+        alerts=alerts,
         unexpected=[alert for alert in alerts if alert not in described],
         false_urgent=[
             alert for alert in alerts if alert.level is RiskLevel.URGENT and alert not in justified
@@ -67,3 +70,42 @@ def score_alerts(
             for event, correct in caught
         ],
     )
+
+
+@dataclass(frozen=True, slots=True)
+class FunctionScore:
+    dangers: int
+    caught: int
+    alerts: int
+    true_alerts: int
+    """Something was really there, and the alert was not too strong."""
+
+    def verdict(self, *, min_rate: float, min_dangers: int) -> str:
+        """Both rates count: an app that shouts at everything misses nothing."""
+        if self.caught < min_rate * self.dangers or self.true_alerts < min_rate * self.alerts:
+            return "not reached"
+        return "reached" if self.dangers >= min_dangers else "not enough dangers"
+
+
+def score_by_function(scores: Sequence[ClipScore]) -> dict[str, FunctionScore]:
+    """One score for people, one for vehicles, and one for each other object."""
+    dangers = Counter(_function_of(e.objects) for s in scores for e in (*s.caught, *s.missed))
+    caught = Counter(_function_of(event.objects) for s in scores for event in s.caught)
+    alerts = Counter(_function_of({alert.object_class}) for s in scores for alert in s.alerts)
+    true_alerts = Counter(
+        _function_of({alert.object_class})
+        for score in scores
+        for alert in score.alerts
+        if alert not in score.unexpected and alert not in score.false_urgent
+    )
+    return {
+        name: FunctionScore(dangers[name], caught[name], alerts[name], true_alerts[name])
+        for name in dangers | alerts
+    }
+
+
+def _function_of(objects: Set[ObjectClass]) -> str:
+    # A rider is a person and a motorbike: what matters is the person.
+    if ObjectClass.PERSON in objects:
+        return "people"
+    return "vehicles" if objects & VEHICLES else min(objects).value

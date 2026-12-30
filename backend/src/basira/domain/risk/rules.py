@@ -92,6 +92,26 @@ class CrossingVehicleRule:
 
 
 @dataclass(frozen=True, slots=True)
+class ComingCloserRule:
+    """Somebody who comes and will pass very close, from any side.
+
+    Their size tells it, not their speed: a measured distance trembles more than a person moves.
+    """
+
+    object_classes: frozenset[ObjectClass]
+    min_growth_per_s: float
+    distance_m: Threshold
+
+    def assess(self, obj: TrackedObject, zone: Zone, held: RiskLevel) -> RiskLevel:
+        if obj.object_class not in self.object_classes or obj.distance_m is None:
+            return RiskLevel.IGNORE
+        if obj.growth_per_s is None or obj.growth_per_s < self.min_growth_per_s:
+            return RiskLevel.IGNORE
+        is_close = self.distance_m.is_met(obj.distance_m, already_met=held >= RiskLevel.WARNING)
+        return RiskLevel.WARNING if is_close else RiskLevel.IGNORE
+
+
+@dataclass(frozen=True, slots=True)
 class ObstacleRule:
     """Something the person is about to walk into."""
 

@@ -61,6 +61,11 @@ class CrossingVehicleSettings(_Settings):
     distance_m: ThresholdSettings
 
 
+class ComingCloserSettings(_Settings):
+    min_growth_per_s: float = Field(gt=0)
+    distance_m: ThresholdSettings
+
+
 class ObstacleSettings(_Settings):
     urgent_distance_m: ThresholdSettings
     warning_distance_m: ThresholdSettings
@@ -93,6 +98,7 @@ class RiskSettings(_Settings):
     zones: ZoneSettings
     approaching_vehicle: ApproachingVehicleSettings
     crossing_vehicle: CrossingVehicleSettings
+    coming_closer: ComingCloserSettings
     obstacle: ObstacleSettings
     person: ObstacleSettings
     landmark: LandmarkSettings
@@ -287,9 +293,15 @@ class MarksSettings(_Settings):
     )
 
 
+class DetectionGoalSettings(_Settings):
+    min_rate: float = Field(gt=0, le=1)
+    min_dangers: int = Field(ge=1)
+
+
 class PipelineSettings(_Settings):
     images_per_second: float = Field(gt=0)
     mark_tolerance_ms: int = Field(ge=0)
+    detection_goal: DetectionGoalSettings
     tracker: TrackerSettings
     subtitles: SubtitleSettings
 

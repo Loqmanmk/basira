@@ -71,7 +71,7 @@ def test_a_fast_car_becomes_one_urgent_alert() -> None:
     assert [(alert.level, alert.zone) for alert in alerts] == [(RiskLevel.URGENT, Zone.LEFT)]
     distance_m = alerts[0].distance_m
     assert distance_m is not None
-    assert 21 < distance_m < 24, "about 3 seconds before contact at 8 m/s"
+    assert 24 < distance_m < 28, "about 3.5 seconds before contact at 8 m/s"
 
 
 def test_a_car_that_does_not_grow_is_not_approaching() -> None:

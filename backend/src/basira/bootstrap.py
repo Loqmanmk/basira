@@ -21,6 +21,7 @@ from basira.domain.geometry import Zone, ZoneLimits
 from basira.domain.risk.engine import RiskEngine
 from basira.domain.risk.rules import (
     ApproachingVehicleRule,
+    ComingCloserRule,
     CrossingVehicleRule,
     InformationRule,
     ObstacleRule,
@@ -212,6 +213,13 @@ def _build_rules(settings: RiskSettings) -> list[RiskRule]:
         CrossingVehicleRule(
             min_sideways_per_s=settings.crossing_vehicle.min_sideways_per_s,
             distance_m=_threshold(settings.crossing_vehicle.distance_m),
+        ),
+        ComingCloserRule(
+            object_classes=frozenset(
+                {ObjectClass.PERSON, ObjectClass.BICYCLE, ObjectClass.MOTORCYCLE}
+            ),
+            min_growth_per_s=settings.coming_closer.min_growth_per_s,
+            distance_m=_threshold(settings.coming_closer.distance_m),
         ),
         ObstacleRule(
             object_classes=VEHICLES | {ObjectClass.STAIRS, ObjectClass.POLE},

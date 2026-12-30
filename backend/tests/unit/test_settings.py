@@ -26,7 +26,7 @@ def write_changed(tmp_path: Path, old: str, new: str) -> Path:
 def test_the_project_config_is_valid() -> None:
     settings = load_risk_settings(RISK_YAML)
 
-    assert settings.approaching_vehicle.time_to_contact_s.enter == 3.0
+    assert settings.approaching_vehicle.time_to_contact_s.enter == 3.5
     assert settings.announcement.max_age_ms == 700
 
 
@@ -41,8 +41,8 @@ def test_the_project_config_is_valid() -> None:
         ("side_edge_margin: 0.02", "side_edge_margin: 0.6"),
         ("side_edge_max_width: 0.5", "side_edge_max_width: 1.5"),
         ("left: 0.33", "left: 0.9"),
-        ("{ enter: 3.0, exit: 4.0 }", "{ enter: 4.0, exit: 3.0 }"),
-        ("{ enter: 3.0, exit: 4.0 }", "{ enter: 3.0, exit: .inf }"),
+        ("{ enter: 3.5, exit: 4.5 }", "{ enter: 4.5, exit: 3.5 }"),
+        ("{ enter: 3.5, exit: 4.5 }", "{ enter: 3.5, exit: .inf }"),
     ],
 )
 def test_a_wrong_value_is_refused_when_loading(tmp_path: Path, old: str, new: str) -> None:

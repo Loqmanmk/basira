@@ -61,6 +61,8 @@ def test_the_result_shows_what_was_caught_and_what_was_missed(
     assert "dangers caught=1 of 2" in caplog.text
     assert "urgent dangers caught=1 of 1" in caplog.text
     assert "false urgent alerts=0" in caplog.text
+    assert "function=people caught=1/1 true alerts=1/1 goal: not enough dangers" in caplog.text
+    assert "function=stairs caught=0/1 true alerts=0/0 goal: not reached" in caplog.text
 
 
 def test_an_urgent_alert_for_a_calm_event_is_reported(
